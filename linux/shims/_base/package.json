@@ -1,0 +1,7 @@
+{
+  "name": "cx-shim-base",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Общий код заглушек Windows-модулей для порта Crosshair X на Linux",
+  "main": "index.js"
+}

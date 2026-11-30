@@ -1,0 +1,10 @@
+{
+  "name": "winreg",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Linux-заглушка winreg (Windows-модуль недоступен вне Windows)",
+  "main": "index.js",
+  "dependencies": {
+    "cx-shim-base": "file:../_base"
+  }
+}

@@ -1,0 +1,204 @@
+PORT STATUS
+===========
+
+Source version: Crosshair X 15.5.6 (Steam AppID 1366800).
+Verified on: Hyprland 0.56.2, Wayland, Electron 31.7.7, XWayland.
+
+Labels are used strictly. WORKS means verified live on this machine, not "should
+work".
+
+
+WORKS
+-----
+
+Original interface
+  WORKS
+  Window screenshot: welcome screen, every menu section, theme. Frontend
+  unchanged byte for byte, 637 files in out/renderer/ load as-is.
+
+Overlay window above other windows
+  WORKS
+  hyprctl: pinned true, float true. Uses the pin rule, not special:alwaysover:
+  the special layer is not drawn above a borderless game window. Measurement:
+  92 crosshair pixels over normal windows, 0 in Deadlock.
+
+Overlay centring
+  WORKS
+  Native Wayland gave 425x481 at (1066,598). XWayland gives 960x540 at
+  (480,270), exactly the monitor bounds.
+
+Clicks pass through the overlay
+  WORKS
+  Confirmed manually by the user. At the X level the pointer over the overlay
+  lands on the root window.
+
+Tray icon
+  WORKS
+  logo.ico reads as an empty image on Linux. After PNG extraction 256x256,
+  displays correctly.
+
+Settings and profiles
+  WORKS
+  75 settings keys and 10 profile fields save and load. Migrations 0.0.0 to
+  15.2.0 without errors.
+
+Hotkeys
+  WORKS
+  GlobalHook configured, Electron globalShortcut works on X11/XWayland.
+
+Monitor detection
+  WORKS
+  DisplaySelection finds the monitor and centres on it.
+
+Custom cursor, applied from the application interface
+  WORKS, with linux/cursor-adapter/
+  Verified on Hyprland. Applying all 17 states produced 75 cursor names; applying
+  one produced 5 with the remainder inherited from the previous theme; a reset
+  restored the theme that was active before. Without the adapter the feature does
+  nothing, because the application reaches the system cursor only through Win32
+  SetSystemCursor.
+
+
+PARTIALLY WORKS
+---------------
+
+Active game detection
+  PARTIALLY WORKS
+  wineventjs is stubbed, so the active window is not detected. The games database
+  holds Windows names (cs2.exe, rustclient.exe), Linux needs a name mapping.
+
+Steam path
+  PARTIALLY WORKS
+  The application looks up Steam in the Windows registry via
+  winreg.get("SteamPath"). The value is empty, hence "Indexed 0 games". Needs to
+  read libraryfolders.vdf.
+
+Dragging the overlay
+  PARTIALLY WORKS
+  movable false in Electron does not forbid dragging, the compositor does it.
+  Hyprland 0.56 has no no_drag field in window_rule, and the
+  hl.dsp.window.move() dispatcher does not work on this window. No solution
+  found.
+
+Overlay on other workspaces
+  PARTIALLY WORKS
+  pin binds the window to the workspace where it was created. On another
+  workspace there is no overlay, the application has to be restarted. No
+  inconvenience during a game.
+
+
+NOT IMPLEMENTED YET
+-------------------
+
+Steamworks
+  NOT IMPLEMENTED YET
+  @centerpoint-gaming/steamworks.js is a native Windows module with no source.
+  Workshop, achievements, statistics.
+
+Discord Rich Presence
+  NOT IMPLEMENTED YET
+  Needs a native IPC bridge to Discord, which does not exist on Linux.
+
+Autostart
+  NOT IMPLEMENTED YET
+  winreg is empty, needs XDG autostart, a .desktop file in
+  ~/.config/autostart.
+
+Game detection
+  NOT IMPLEMENTED YET
+  Needs libraryfolders.vdf parsing plus a process name mapping.
+
+
+NOT POSSIBLE ON THIS DISPLAY SERVER
+-----------------------------------
+
+Windows Gaming Bar extension
+  NOT POSSIBLE ON THIS DISPLAY SERVER
+  UWP and Game Bar are part of Windows. There is none in Hyprland or X11, and
+  the cpgwinrt stub correctly reports "not installed".
+
+"Above all workspaces" on GNOME
+  NOT POSSIBLE ON THIS DISPLAY SERVER
+  Mutter gives an ordinary application no such rule. A GNOME Shell extension is
+  required.
+
+Transparent click-through window on native Wayland
+  NOT POSSIBLE ON THIS DISPLAY SERVER
+  Electron does not implement setting the input region on Wayland. Hence the
+  XWayland launch.
+
+
+KNOWN ERRORS
+------------
+
+TypeError: object null is not iterable in renderer, twice at startup
+  No user impact. Occurs after the splash closes, synchronously with the Discord
+  bridge call. Present on Windows too, judging by the code.
+
+Electron sandboxed_renderer.bundle.js script failed to run, sandbox enabled
+  No user impact. 2 of 5 renderers, all still isolated, both windows work.
+  Absent with --no-sandbox. Cause not established.
+
+Fontconfig invalid attribute 'xsi:nil' warnings
+  No user impact. A fontconfig configuration bug on the system, not the port.
+
+Autofill.enable failed
+  No user impact. An internal DevTools call.
+
+The mouse cursor differs in this application and in Steam, but not elsewhere
+  Environmental, not a port defect. Both affected windows are X11 clients: this
+  one runs through XWayland (--ozone-platform=x11, required for click-through),
+  and the Steam window is steamwebhelper, also X11. Native Wayland applications
+  take the cursor from the compositor and from gsettings, while X11 clients take
+  it from the X server. On the test machine xsettingsd was not running and Xwayland
+  had no XCURSOR_THEME, so the X server fell back to its built-in cursor.
+  Measured: Steam window WM_CLASS "steamwebhelper"/"steam", Crosshair X
+  WAYLAND_DISPLAY unset with DISPLAY set.
+  Fixing it means configuring the X11 cursor theme, not changing the port.
+
+The custom cursor feature in the application is inert on its own
+  The implementation calls Win32 SetSystemCursor, which needs FFI. koffi is a stub
+  here, so the call cannot succeed: the file is written and nothing happens.
+  Works only with the companion tool in linux/cursor-adapter/ — see the custom
+  cursors section in README.md.
+
+A custom cursor replaces the pointer over the whole desktop
+  By design, not a defect. The cursor belongs to the compositor, so the theme
+  applies system-wide and cannot be scoped to the application's own windows.
+  Games that grab the pointer hide the cursor and draw their own, so this has no
+  effect there. gamescope --cursor is the route for those, and is not
+  implemented.
+
+
+WHERE TO LOOK FOR WHAT REMAINS
+------------------------------
+
+Steamworks
+  linux/shims/@centerpoint-gaming/ holds the stub shape. Needs a real
+  steamworks.js for Linux or a bridge to ~/.steam/steam.so.
+
+Steam path
+  steamapps/libraryfolders.vdf, "path" key.
+
+Active window
+  instead of wineventjs: X11 uses _NET_ACTIVE_WINDOW, Wayland uses
+  wlr-foreign-toplevel or the XDG activation protocol.
+
+Autostart
+  ~/.config/autostart/crosshair-x.desktop with Exec=/path/to/run.sh.
+
+Game name mapping
+  out/main/GameDetection/known_games.json, exeNames field.
+
+
+WHAT THIS PORT DOES NOT DO
+--------------------------
+
+  - bypassing Steam DRM or licensing
+  - modifying game files or their memory
+  - injecting code into processes
+  - bypassing anti-cheat
+  - faking Steam achievements
+
+What is ported is the application, a shell around a crosshair. Everything
+concerning third-party games is left untouched.

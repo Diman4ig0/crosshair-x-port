@@ -1,0 +1,20 @@
+# generated build output; install.sh recreates app/ from your own Steam copy
+app/out/
+app/node_modules/
+app/resources/
+app/config/
+app/community-backup/
+app/package.json
+app/package-lock.json
+app/npm-debug.log*
+
+# python
+__pycache__/
+*.pyc
+
+# patch tooling runtime state
+patches/.applied.json
+patches/backup/
+
+# node
+node_modules/

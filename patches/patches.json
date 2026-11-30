@@ -1,0 +1,53 @@
+{
+  "_comment": "Targeted bundle patches for Linux. Order matters: apply.py walks the array top to bottom and each patch looks for an exact match of the source string. The bundle is not rebuilt after patching, so the strings have to stay stable.",
+  "patches": [
+    {
+      "id": "0001-not-windows-guard",
+      "file": "app/out/main/index.js",
+      "status": "WORKS",
+      "reason": "On startup the main process checks os.release()/os.version() for 'Windows 10'/'Windows 11'. On Linux those strings never appear, so the application showed the blocking not-windows-10.html window and never started the main UI. The check condition itself is left untouched, the patch only restricts its scope to Windows so that behaviour on Windows stays the same.",
+      "find": "if (!NotWindows10[\"isUserRunningWindows10\"]()) NotWindows10[\"displayIncorrectVersionWindow\"]();",
+      "replace": "if (process[\"platform\"] === \"win32\" && !NotWindows10[\"isUserRunningWindows10\"]()) NotWindows10[\"displayIncorrectVersionWindow\"]();"
+    },
+    {
+      "id": "0002-profiles-path-separator",
+      "file": "app/out/main/index.js",
+      "status": "WORKS",
+      "reason": "The profiles directory was built by string concatenation with a backslash: app.getPath('userData') + '\\\\' + 'profiles' + '\\\\'. On Linux that produced '/home/<user>/.config/Crosshair X\\profiles\\', a directory that does not exist, so Profiles.getProfiles() threw ENOENT and the profile count was always zero regardless of settings. Replaced with path.join, which gives the correct separator on both operating systems. The bundle already imports path as _0x10e128.",
+      "find": "    return _0x3f5546.app[\"getPath\"](\"userData\") + \"\\\\\" + PROFILE_DIR + \"\\\\\";",
+      "replace": "    return _0x10e128__namespace[\"join\"](_0x3f5546.app[\"getPath\"](\"userData\"), PROFILE_DIR);"
+    },
+    {
+      "id": "0003-exe-basename-separator",
+      "file": "app/out/main/index.js",
+      "status": "PARTIALLY WORKS",
+      "reason": "When parsing a process path, the exe name was cut at a backslash with split('\\\\').pop(). On Linux processes run from paths like /usr/bin/cs2, and .pop() returned the whole path, so the process name did not match anything in the games database. Replaced with path.basename, which understands both separators. One limitation remains: the games database holds Windows names (cs2.exe, rustclient.exe), so Linux needs a name mapping. That is separate work and is not solved here.",
+      "find": "      const _0x395c3d = _0x2991b0[\"split\"](\"\\\\\")[\"pop\"]() || _0x2991b0,",
+      "replace": "      const _0x395c3d = _0x10e128__namespace[\"basename\"](_0x2991b0) || _0x2991b0,"
+    },
+    {
+      "id": "0004-icon-format-linux",
+      "file": "app/out/main/index.js",
+      "status": "WORKS",
+      "reason": "The tray and menu window icon was read from logo.ico. Inside that file the 16..192 pixel variants are stored as BMP and only the 256x256 one as PNG. nativeImage.createFromPath() on Linux cannot read such an .ico and returns an empty image (verified: isEmpty=true, size 0x0), which made the tray show a placeholder instead of the logo. The same image is extracted from the .ico into resources/logo.png by linux/tools/ico2png.py. On Windows it stays .ico, where the format is supported.",
+      "find": "    const _0x3e2ab2 = getResourcePath(\"/logo.ico\");",
+      "replace": "    const _0x3e2ab2 = getResourcePath(process[\"platform\"] === \"win32\" ? \"/logo.ico\" : \"/logo.png\");"
+    },
+    {
+      "id": "0005-overlay-window-not-draggable",
+      "file": "app/out/main/index.js",
+      "status": "PARTIALLY WORKS",
+      "reason": "The problem was that the overlay could be dragged with the mouse, the window moved from (480,270) to (1147,518). The cause is not in the styles: crosshair.css contains no -webkit-app-region at all and the bundle never calls startMoving/setMovable. On X11 the window stays an ordinary one (_NET_WM_WINDOW_TYPE=NORMAL) and the window manager allows dragging it. movable:false and resizable:false were added. The label is PARTIALLY WORKS because dragging with the mouse is verified as fixed, while one thing remains: Electron on Linux still does not turn skipTaskbar:true into _NET_WM_STATE_SKIP_TASKBAR, and it ignores type:'toolbar' (verified with xprop, the window stays NORMAL), so in the Hyprland taskbar the overlay shows up as an ordinary window. That is fixed with a compositor rule, see compositor/README.md.",
+      "find": "    const _0x292f7f = { \"title\": \"__CROSSHAIR_OVERLAY\", \"skipTaskbar\": !![], \"transparent\": !![], \"frame\": ![], \"alwaysOnTop\": !![], \"show\": ![], \"minimizable\": ![], \"focusable\": ![], \"webPreferences\": { \"nodeIntegration\": ![], \"contextIsolation\": !![], \"sandbox\": !![], \"preload\": _0x10e128[\"join\"](__dirname, \"CrosshairWindow\", \"crosshairPreload.js\") } };",
+      "replace": "    const _0x292f7f = { \"title\": \"__CROSSHAIR_OVERLAY\", \"skipTaskbar\": !![], \"movable\": ![], \"resizable\": ![], \"transparent\": !![], \"frame\": ![], \"alwaysOnTop\": !![], \"show\": ![], \"minimizable\": ![], \"focusable\": ![], \"webPreferences\": { \"nodeIntegration\": ![], \"contextIsolation\": !![], \"sandbox\": !![], \"preload\": _0x10e128[\"join\"](__dirname, \"CrosshairWindow\", \"crosshairPreload.js\") } };"
+    },
+    {
+      "id": "0006-overlay-clickthrough-reapply",
+      "file": "app/out/main/index.js",
+      "status": "PARTIALLY WORKS",
+      "reason": "setIgnoreMouseEvents(true) was called exactly once, right after the window was created. On a repeated show the X11 input region state is lost, and the overlay starts intercepting clicks. A re-application was added to the show handler. The label is PARTIALLY WORKS because on X11 clicks really do pass through, verified: the pointer over the overlay lands on the root window 0,0 1920x1080 rather than on the application window. On native Wayland Electron cannot make a transparent window click-through at all, and the honest label there would be NOT POSSIBLE ON THIS DISPLAY SERVER, which is why the port launches through XWayland, see run.sh.",
+      "find": "_0x10ba61[\"on\"](\"show\", () => {\n      DataStore",
+      "replace": "_0x10ba61[\"on\"](\"show\", () => {\n      _0x10ba61[\"setIgnoreMouseEvents\"](!![]);\n      DataStore"
+    }
+  ]
+}

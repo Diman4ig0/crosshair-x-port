@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply Crosshair X custom cursors on Linux
+Documentation=file:///usr/share/doc/crosshairx-cursor-adapter/README.md
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/crosshairx-cursor-adapter watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

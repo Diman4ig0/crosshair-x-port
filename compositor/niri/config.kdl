@@ -1,0 +1,28 @@
+Crosshair X overlay for niri
+
+STATUS: PARTIALLY WORKS. Written from the niri documentation, NOT tested.
+The only compositor verified in this port is Hyprland.
+
+To enable, add to ~/.config/niri/config.kdl:
+
+  include "/path/to/port/compositor/niri/config.kdl"
+
+Why niri is closest to the required behaviour here: it has a single scrolling
+window layout rather than a set of workspaces. An always-on-top window stays
+visible while scrolling with no special layers at all, which is exactly the
+"above everything, always" that Hyprland needs a special:alwaysover layer for.
+
+window-rule {
+    match/title/"^__CROSSHAIR_OVERLAY$"
+
+    # Above the other windows.
+    always-on-top
+
+    # The overlay should take no part in the layout and should not intercept
+    # events. Check this yourself: if clicks stop reaching the game, try removing
+    # or changing this line.
+    default-column-width { fixed 1; }
+}
+
+The crosshair comes up above everything at startup. Check the layer name in the
+output of `niri msg --json layers` if the rule does not take effect.

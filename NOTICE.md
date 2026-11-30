@@ -1,0 +1,49 @@
+WHAT THIS ARCHIVE CONTAINS
+===========================
+
+Crosshair X is the property of CenterPoint Gaming. This archive contains no
+Crosshair X code. It holds only:
+
+  - the changes the port makes to the application, expressed as exact string
+    replacements (patches/patches.json)
+  - stubs for the Windows modules, written from scratch for this port
+  - tools: a standalone Electron asar reader, icon extraction, shortcuts.vdf
+    editing
+  - compositor configurations
+  - documentation
+
+None of the above contains excerpts from the bundle, decompiled application
+code, or Crosshair X binary files.
+
+
+WHY IT IS SHAPED THIS WAY
+-------------------------
+
+install.sh unpacks app.asar from the copy of the application already installed
+in the user's Steam library. The archive therefore stays useful without
+redistributing anyone's code: the recipient runs one command and gets a working
+port built from their own copy.
+
+This is convenient for developers too. There is no question of where a binary
+came from, and no need to run one, just read the diff.
+
+
+LIMITS THIS ARCHIVE DOES NOT LIFT
+---------------------------------
+
+Steam DRM and licensing are neither bypassed nor touched.
+
+Steamworks remains a stub. @centerpoint-gaming/steamworks.js is a native Windows
+module and its source is not available. This port will not replace it by
+bypassing DRM or by patching steam_api64.dll.
+
+Game files are not modified, no code is injected into game processes, and
+anti-cheat is not bypassed.
+
+
+PORT LICENSING
+--------------
+
+The port code (patches, stubs, tools, documentation) is distributed under
+whatever terms you choose. Before publishing, check that the Crosshair X licence
+permits derivative works, and state that in the archive README.
