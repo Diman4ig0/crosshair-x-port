@@ -511,7 +511,6 @@ def run_fallback_menu() -> int:
         elif choice == "6":
             print(doctor())
         elif choice == "7":
-            print("(launching blocks; run from another shell if it hangs)")
             print_result(act_launch(False))
         elif choice == "8":
             print_result(act_patches("check"))
