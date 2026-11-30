@@ -234,7 +234,7 @@ The GNU General Public License does not permit incorporating your program into p
 ----------------------------------------------------------------------
 COPYRIGHT AND SCOPE OF THIS LICENSE
 
-Copyright (c) 2026 f0z
+Copyright (c) 2026 Diman4ig0
 
 This repository's port-authored code (the bundle patches, Windows-module
 shims, the cursor adapter, build/launch tools, diagnostic tools, compositor
