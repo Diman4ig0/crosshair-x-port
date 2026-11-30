@@ -21,8 +21,8 @@ Two frontends share one backend:
   python3 tui.py                      interactive curses TUI (default)
   python3 tui.py --cli ...            plain output / scriptable (see --help)
 
-Keys in the TUI: arrows/j/k move, Enter select, q/Esc back/quit,
-left/right scroll, r refresh. Only your own terminal; no network by itself.
+Keys in the TUI: arrows/j/k move, Enter select, q/Esc back/quit;
+left/right scroll inside output. Only your own terminal; no network by itself.
 """
 
 from __future__ import annotations
