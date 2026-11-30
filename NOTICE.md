@@ -45,8 +45,10 @@ PORT LICENSING
 --------------
 
 The port code (patches, stubs, tools, documentation) in this repository is
-licensed under the MIT License; see LICENSE. The license covers only the
-port-authored code. Before publishing, check that the Crosshair X licence
-permits derivative works; that licence, not LICENSE, governs Crosshair X
-itself, which is the property of CenterPoint Gaming and is not redistributed
-here.
+licensed under the GNU General Public License v3.0 or later
+(GPL-3.0-or-later); see LICENSE. The license covers only the port-authored
+code. Before publishing, check that the Crosshair X licence permits
+derivative works; that licence, not LICENSE, governs Crosshair X itself,
+which is the property of CenterPoint Gaming and is not redistributed here.
+The author offers CenterPoint Gaming separate permission to incorporate
+these contributions into the official Crosshair X; see LICENSE.

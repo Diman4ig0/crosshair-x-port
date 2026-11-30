@@ -216,9 +216,13 @@ Crosshair X itself is the property of CenterPoint Gaming. This archive contains
 only the changes, tools and documentation created for the port. Before
 publishing, make sure the Crosshair X licence terms allow it.
 
-The port-authored code in this repository is licensed under the MIT License
-(see LICENSE): you may freely use, copy, modify, merge, publish, distribute,
-sublicense and sell it, keeping the copyright notice, and it is provided
-"as is" without warranty. This does not grant any rights in Crosshair X
-itself, which remains subject to its own licence; you need your own copy of
-Crosshair X (Steam) and must comply with its terms.
+The port-authored code in this repository is licensed under the GNU General
+Public License v3.0 or later (GPL-3.0-or-later; see LICENSE): you may freely
+use, copy, modify, merge, publish, distribute and sell it, keeping notices,
+providing corresponding source to recipients, licensing combined works under
+the GPL, and adding no further restrictions; it is provided "as is" without
+warranty. This does not grant any rights in Crosshair X itself, which remains
+subject to its own licence; you need your own copy of Crosshair X (Steam) and
+must comply with its terms. The author offers CenterPoint Gaming separate
+permission to incorporate this port into the official Crosshair X, including
+the proprietary Steam release; see LICENSE.
