@@ -119,6 +119,12 @@ and a scriptable CLI (`python3 tui.py --cli <command>`, `python3 tui.py
   app, patch drift, Steam closed, existing shortcut, session; honest
   OK/MISS/unknown, no silent changes.
 
+Menu items are grouped into categories (BUILD / CONVERT, STEAM, PATCHES, RUN,
+CURSOR, DIAGNOSTICS); text is centered. Operations show a live progress bar:
+determinate where the total is known (install.sh stages, patch count) and
+indeterminate otherwise; counts come from real emitted output, never faked;
+q/Esc cancels a running operation; completed output is shown scrollable.
+
 What it does NOT do: bundle or ship Crosshair X, unpack anything from Steam
 you don't own, bypass Steam DRM/licensing, hide actions, or change anything
 without an explicit menu choice / CLI flag.

@@ -517,6 +517,389 @@ def run_fallback_menu() -> int:
             print_result(act_patches("check"))
 
 
+# --------------------------------------------------------------------------
+# curses TUI frontend: centered text, categorized menu, progress bars
+# --------------------------------------------------------------------------
+
+import queue
+import threading
+import time
+
+
+def _addnstr(stdscr, y, x, s, n, attr=0) -> None:
+    try:
+        stdscr.addnstr(y, x, s, max(0, n), attr)
+    except Exception:
+        pass
+
+
+def _addcstr(stdscr, y, s, w, attr=0, x_min=0) -> None:
+    """Draw s horizontally centered within width w. Safe at edges."""
+    s = s if len(s) <= max(0, w - 1 - x_min) else s[: max(0, w - 1 - x_min)]
+    x = x_min + max(0, (w - x_min - len(s)) // 2)
+    _addnstr(stdscr, y, x, s, w - x, attr)
+
+
+def _progress_bar(stdscr, y, w, fraction, label, elapsed) -> None:
+    """Centered progress bar. fraction None => indeterminate sweeping block."""
+    import curses
+    bar_w = max(8, min(w - 6, 60))
+    x = max(0, (w - bar_w) // 2)
+    if fraction is None:
+        span = max(1, bar_w - 8)
+        pos = int(elapsed * 12) % (span + 8)
+        start = max(0, min(span, pos - 4))
+        cells = []
+        for i in range(bar_w - 2):
+            if start <= i < start + 4:
+                cells.append("=")
+            else:
+                cells.append(" ")
+        bar = "[" + "".join(cells) + "]"
+        pct = "  ? "
+    else:
+        frac = max(0.0, min(1.0, fraction))
+        fill = int(frac * (bar_w - 2))
+        bar = "[" + "=" * fill + (">" if fill < bar_w - 2 else "") + \
+              " " * max(0, bar_w - 2 - fill - (1 if fill < bar_w - 2 else 0)) + "]"
+        pct = f" {int(frac * 100):3d}%"
+    _addnstr(stdscr, y, x, bar, bar_w, curses.color_pair(2))
+    _addnstr(stdscr, y, x + bar_w + 1, pct, max(0, w - x - bar_w - 1), curses.A_BOLD)
+    if label:
+        _addcstr(stdscr, y + 1, label, w, curses.color_pair(4))
+
+
+def run_op(stdscr, title, argv, total=None, cwd=None, env_extra=None,
+           stage_marker=None, count_pred=None, cancelable=True) -> Result:
+    """Run a command streaming output; draw a live progress bar.
+
+    Determinate bar when `total` is known and progress lines are counted
+    (install.sh `== ` stages, patches `[..] id` lines); indeterminate sweeping
+    bar otherwise. q/Esc cancels (terminates the child). No fake progress:
+    counts come from real emitted lines; cancel is honest.
+    """
+    import curses
+
+    exe = shutil.which(argv[0]) if not Path(argv[0]).is_absolute() else argv[0]
+    shown = " ".join(argv)
+    if exe is None:
+        return Result(False, title, f"$ {shown}\n[command not found: {argv[0]}]\n", 127)
+    env = os.environ.copy()
+    if env_extra:
+        env.update(env_extra)
+    try:
+        proc = subprocess.Popen([exe, *argv[1:]], cwd=str(cwd or ROOT), env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, text=True, bufsize=1)
+    except OSError as exc:
+        return Result(False, title, f"$ {shown}\n[error: {exc}]\n", 1)
+
+    lines: list[str] = []
+    q: "queue.Queue[str]" = queue.Queue()
+    reader_done = {"v": False}
+
+    def reader() -> None:
+        try:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                q.put(line.rstrip("\n"))
+        except Exception:
+            pass
+        finally:
+            reader_done["v"] = True
+
+    th = threading.Thread(target=reader, daemon=True)
+    th.start()
+
+    stdscr.timeout(100)
+    started = time.monotonic()
+    cancelled = False
+    done = 0
+    label = "starting"
+
+    while True:
+        while True:
+            try:
+                line = q.get_nowait()
+            except queue.Empty:
+                break
+            lines.append(line)
+            if stage_marker and line.startswith(stage_marker):
+                label = line[len(stage_marker):].strip() or label
+                done += 1
+            elif count_pred and count_pred(line):
+                done += 1
+            if line.strip():
+                # show latest real output as live status too
+                label = line.strip()[: max(8, stdscr.getmaxyx()[1] - 6)]
+        ret = proc.poll()
+        finished = ret is not None and reader_done["v"] and q.empty()
+
+        stdscr.erase()
+        h, w = stdscr.getmaxyx()
+        _addcstr(stdscr, 0, f" {title} ", w, curses.color_pair(1) | curses.A_BOLD)
+        _addcstr(stdscr, 1, shown, w, curses.color_pair(4))
+        fraction = None
+        if total and total > 0:
+            fraction = min(1.0, done / total)
+            if finished and (ret == 0):
+                fraction = 1.0
+        _progress_bar(stdscr, 3, w, fraction, label, time.monotonic() - started)
+        el = int(time.monotonic() - started)
+        _addcstr(stdscr, 5, f"elapsed {el}s   output lines {len(lines)}", w, curses.color_pair(4))
+        # tail of real output, centered
+        tail = lines[-max(1, h - 9):]
+        for i, ln in enumerate(tail):
+            yy = 7 + i
+            if yy >= h - 2:
+                break
+            _addcstr(stdscr, yy, ln, w)
+        if cancelable:
+            _addcstr(stdscr, h - 1, " q/Esc cancel ", w, curses.color_pair(3))
+        stdscr.refresh()
+
+        key = stdscr.getch()
+        if key in (ord("q"), 27) and cancelable and not finished:
+            cancelled = True
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+
+        if finished:
+            break
+
+    proc.wait()
+    th.join(timeout=1)
+    while not q.empty():
+        lines.append(q.get_nowait())
+    stdscr.timeout(-1)
+
+    ok = (proc.returncode == 0) and not cancelled
+    out = f"$ {shown}\n" + "\n".join(lines)
+    if cancelled:
+        out += "\n[cancelled by user]"
+    _screen(stdscr, title + (" [OK]" if ok else " [FAILED]"), out,
+            curses.color_pair(2) if ok else curses.color_pair(3))
+    return Result(ok, title, out, 130 if cancelled else proc.returncode)
+
+
+def _screen(stdscr, title: str, body: str, color: int = 0) -> None:
+    """Scrollable output, centered title + centered lines; h-scroll."""
+    import curses
+    lines = body.splitlines() or ["(no output)"]
+    top = 0
+    left = 0
+    while True:
+        stdscr.erase()
+        h, w = stdscr.getmaxyx()
+        _addcstr(stdscr, 0, f" {title} ", w, curses.color_pair(1) | curses.A_BOLD)
+        _addcstr(stdscr, 1, " up/down scroll | left/right h-scroll | q/Esc back ", w,
+                 curses.color_pair(4))
+        view_h = max(1, h - 3)
+        for i in range(view_h):
+            li = top + i
+            if li >= len(lines):
+                break
+            _addcstr(stdscr, 2 + i, lines[li][left:], w, color)
+        _addcstr(stdscr, h - 1, f" {top + 1}-{min(top + view_h, len(lines))}/{len(lines)} ",
+                 w, curses.color_pair(1))
+        stdscr.refresh()
+        key = stdscr.getch()
+        if key in (ord("q"), 27):
+            return
+        if key in (curses.KEY_UP, ord("k")):
+            top = max(0, top - 1)
+        elif key in (curses.KEY_DOWN, ord("j")):
+            top = min(max(0, len(lines) - view_h), top + 1)
+        elif key == curses.KEY_PPAGE:
+            top = max(0, top - view_h)
+        elif key == curses.KEY_NPAGE:
+            top = min(max(0, len(lines) - view_h), top + view_h)
+        elif key in (curses.KEY_LEFT, ord("h")):
+            left = max(0, left - 4)
+        elif key in (curses.KEY_RIGHT, ord("l")):
+            left += 4
+
+
+def _confirm(stdscr, question: str) -> bool:
+    import curses
+    h, w = stdscr.getmaxyx()
+    _addcstr(stdscr, h - 1, f" {question} [y/N] ", w, curses.color_pair(3) | curses.A_BOLD)
+    stdscr.refresh()
+    key = stdscr.getch()
+    return key in (ord("y"), ord("Y"))
+
+
+def _show_result(stdscr, res: Result) -> None:
+    import curses
+    status = "OK" if res.ok else "FAILED"
+    _screen(stdscr, f"{res.title} [{status} exit={res.code}]", res.output,
+            curses.color_pair(2) if res.ok else curses.color_pair(3))
+
+
+def _n_patches() -> int:
+    try:
+        import json
+        data = json.loads((PATCHES / "patches.json").read_text(encoding="utf-8"))
+        return len(data.get("patches", []))
+    except Exception:
+        return 0
+
+
+def _convert_argv(asar: str | None = None) -> tuple[list[str], str]:
+    """argv for install.sh + informational note. Reuses backend discovery."""
+    if asar:
+        return (["bash", str(INSTALL), asar], f"app.asar: {asar}\n")
+    found = find_app_asar()
+    note = ""
+    if found:
+        note = "auto-discovered app.asar: " + str(found[0]) + "\n"
+    return (["bash", str(INSTALL)], note)
+
+
+def _t_convert(stdscr) -> None:
+    argv, note = _convert_argv(None)
+    run_op(stdscr, "Convert (install.sh)" + ("  " + note.strip() if note.strip() else ""),
+           argv, total=8, stage_marker="== ")
+
+
+def _t_update(stdscr) -> None:
+    if not _confirm(stdscr, "Update port (git pull) + rebuild app + patch check?"):
+        return
+    out_parts: list[str] = []
+    ok_all = True
+    if (ROOT / ".git").is_dir() and which("git"):
+        r1 = run_op(stdscr, "Update port (git pull --ff-only)",
+                    ["git", "pull", "--ff-only"], cwd=ROOT, cancelable=False)
+        out_parts.append("===== port update =====\n" + r1.output)
+        ok_all = ok_all and r1.ok
+    argv, note = _convert_argv(None)
+    r2 = run_op(stdscr, "Rebuild app (install.sh)", argv,
+                total=8, stage_marker="== ")
+    out_parts.append("===== app rebuild =====\n" + note + r2.output)
+    ok_all = ok_all and r2.ok
+    if ok_all and (APP / "out/main/index.js").is_file():
+        r3 = run_op(stdscr, "Patch check", ["python3", str(PATCH_APPLY), "--check"],
+                    total=_n_patches(),
+                    count_pred=lambda ln: ln.strip().startswith("["), cancelable=False)
+        out_parts.append("===== patch check =====\n" + r3.output)
+        ok_all = ok_all and r3.ok
+    _screen(stdscr, "Update [OK]" if ok_all else "Update [FAILED]", "\n".join(out_parts))
+
+
+def _t_update_app(stdscr) -> None:
+    if not _confirm(stdscr, "Rebuild app/ from Steam (re-unpack + patch)?"):
+        return
+    argv, note = _convert_argv(None)
+    run_op(stdscr, "Update app (install.sh)", argv, total=8, stage_marker="== ")
+
+
+def _t_update_port(stdscr) -> None:
+    if not (ROOT / ".git").is_dir():
+        _screen(stdscr, "Update port", "not a git checkout; nothing to pull\n")
+        return
+    run_op(stdscr, "Update port (git pull --ff-only)",
+           ["git", "pull", "--ff-only"], cwd=ROOT, cancelable=False)
+
+
+def _t_add_steam(stdscr) -> None:
+    import curses
+    if steam_running():
+        _screen(stdscr, "Add non-Steam game",
+                "Steam is RUNNING.\n\nClose Steam completely, then try again.\n"
+                "Steam rewrites shortcuts.vdf on exit and would lose the edit.\n",
+                curses.color_pair(3))
+        return
+    if not (APP / "node_modules/.bin/electron").exists():
+        _screen(stdscr, "Add non-Steam game",
+                "app is not built yet; run Convert first so app/node_modules/electron exists.\n"
+                "Otherwise the Steam shortcut would point at a non-working launcher.\n",
+                curses.color_pair(3))
+        return
+    if not _confirm(stdscr, "Add non-Steam game 'Crosshair X (Linux)'? (Steam closed)"):
+        return
+    if not os.access(STEAM_LAUNCH, os.X_OK):
+        try:
+            os.chmod(STEAM_LAUNCH, 0o755)
+        except OSError:
+            pass
+    run_op(stdscr, "Add non-Steam game",
+           ["python3", str(STEAM_SHORTCUT), "--add"], cancelable=False)
+
+
+def _t_remove_steam(stdscr) -> None:
+    import curses
+    if steam_running():
+        _screen(stdscr, "Remove non-Steam game",
+                "Steam is RUNNING. Close Steam completely, then try again.\n",
+                curses.color_pair(3))
+        return
+    if not _confirm(stdscr, f"Remove non-Steam shortcut '{SHORTCUT_NAME}'?"):
+        return
+    run_op(stdscr, "Remove non-Steam game",
+           ["python3", str(STEAM_SHORTCUT), "--remove", SHORTCUT_NAME], cancelable=False)
+
+
+def _t_steam_show(stdscr) -> None:
+    run_op(stdscr, "Existing non-Steam shortcuts",
+           ["python3", str(STEAM_SHORTCUT), "--show"], cancelable=False)
+
+
+def _t_patch_check(stdscr) -> None:
+    if not (APP / "out/main/index.js").is_file():
+        _screen(stdscr, "Patches", "app not built; convert first\n")
+        return
+    run_op(stdscr, "Patches: check", ["python3", str(PATCH_APPLY), "--check"],
+           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
+           cancelable=False)
+
+
+def _t_patch_apply(stdscr) -> None:
+    if not (APP / "out/main/index.js").is_file():
+        _screen(stdscr, "Patches", "app not built; convert first\n")
+        return
+    if not _confirm(stdscr, "Apply bundle patches? (apply.py keeps backup; 'check' first is safer)"):
+        return
+    run_op(stdscr, "Patches: apply", ["python3", str(PATCH_APPLY)],
+           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
+           cancelable=False)
+
+
+def _t_patch_revert(stdscr) -> None:
+    if not (APP / "out/main/index.js").is_file():
+        _screen(stdscr, "Patches", "app not built; convert first\n")
+        return
+    if not _confirm(stdscr, "Revert all applied bundle patches?"):
+        return
+    run_op(stdscr, "Patches: revert", ["python3", str(PATCH_APPLY), "--revert"],
+           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
+           cancelable=False)
+
+
+def _t_launch(stdscr) -> None:
+    _show_result(stdscr, act_launch(False))
+
+
+def _t_launch_steam(stdscr) -> None:
+    _show_result(stdscr, act_launch(True))
+
+
+def _t_cursor_build(stdscr) -> None:
+    if not which("go"):
+        _screen(stdscr, "Cursor adapter", "Go toolchain not found (optional).\n")
+        return
+    out_bin = Path.home() / ".local/bin/crosshairx-cursor-adapter"
+    out_bin.parent.mkdir(parents=True, exist_ok=True)
+    run_op(stdscr, "Cursor adapter: go build",
+           ["go", "build", "-o", str(out_bin), "."], cwd=CURSOR_ADAPTER,
+           cancelable=False)
+
+
+def _t_doctor(stdscr) -> None:
+    _screen(stdscr, "Doctor", doctor())
+
+
 def _tui_main(stdscr) -> int:
     import curses
 
@@ -532,206 +915,64 @@ def _tui_main(stdscr) -> int:
     except Exception:
         pass
 
-    items = [
-        ("Convert: build port from your Steam copy", _t_convert),
-        ("Update: port + app rebuild + patch check", _t_update),
-        ("Update app only: rebuild after Crosshair X update", _t_update_app),
-        ("Update port only: git pull --ff-only", _t_update_port),
-        ("Add as non-Steam game in Steam", _t_add_steam),
-        ("Remove non-Steam game from Steam", _t_remove_steam),
-        ("Show existing non-Steam shortcuts", _t_steam_show),
-        ("Patches: check (dry-run drift)", _t_patch_check),
-        ("Patches: apply", _t_patch_apply),
-        ("Patches: revert", _t_patch_revert),
-        ("Launch port", _t_launch),
-        ("Launch port (as Steam would)", _t_launch_steam),
-        ("Cursor adapter: build (Go)", _t_cursor_build),
-        ("Doctor: read-only health check", _t_doctor),
+    # categorized menu: ("header", name) / ("item", label, fn)
+    menu: list[tuple] = [
+        ("header", "BUILD / CONVERT"),
+        ("item", "Convert: build port from your Steam copy", _t_convert),
+        ("item", "Update: port + app rebuild + patch check", _t_update),
+        ("item", "Update app only: rebuild after Crosshair X update", _t_update_app),
+        ("item", "Update port only: git pull --ff-only", _t_update_port),
+        ("header", "STEAM"),
+        ("item", "Add as non-Steam game in Steam", _t_add_steam),
+        ("item", "Remove non-Steam game from Steam", _t_remove_steam),
+        ("item", "Show existing non-Steam shortcuts", _t_steam_show),
+        ("header", "PATCHES"),
+        ("item", "Patches: check (dry-run drift)", _t_patch_check),
+        ("item", "Patches: apply", _t_patch_apply),
+        ("item", "Patches: revert", _t_patch_revert),
+        ("header", "RUN"),
+        ("item", "Launch port", _t_launch),
+        ("item", "Launch port (as Steam would)", _t_launch_steam),
+        ("header", "CURSOR"),
+        ("item", "Cursor adapter: build (Go)", _t_cursor_build),
+        ("header", "DIAGNOSTICS"),
+        ("item", "Doctor: read-only health check", _t_doctor),
     ]
+    selectable = [i for i, m in enumerate(menu) if m[0] == "item"]
 
-    idx = 0
+    pos = 0  # index into selectable
     while True:
         stdscr.erase()
         h, w = stdscr.getmaxyx()
-        title = " Crosshair X 15.5.6 - Linux Port - TUI "
-        _addnstr(stdscr, 0, 0, title.ljust(w - 1), w - 1, curses.color_pair(1) | curses.A_BOLD)
-        _addnstr(stdscr, 1, 0,
-                 " arrows/jk move | Enter select | q/Esc quit | your own Steam copy; no piracy; Steam closed for shortcut edits ",
-                 w - 1, curses.color_pair(4))
-        for i, (label, _fn) in enumerate(items):
-            y = 3 + i
+        _addcstr(stdscr, 0, " Crosshair X 15.5.6 - Linux Port - TUI ", w,
+                 curses.color_pair(1) | curses.A_BOLD)
+        _addcstr(stdscr, 1,
+                 " arrows/jk move | Enter select | q/Esc quit | own Steam copy; no piracy; Steam closed for shortcut edits ",
+                 w, curses.color_pair(4))
+        cur_item = selectable[pos]
+        y = 3
+        for i, m in enumerate(menu):
             if y >= h - 2:
                 break
-            attr = curses.A_REVERSE if i == idx else 0
-            _addnstr(stdscr, y, 2, f" {label} ", w - 4, attr)
-        footer = f" repo: {ROOT} "
-        _addnstr(stdscr, h - 1, 0, footer.ljust(w - 1), w - 1, curses.color_pair(1))
+            if m[0] == "header":
+                _addcstr(stdscr, y, f"-- {m[1]} --", w, curses.color_pair(4) | curses.A_BOLD)
+                y += 1
+            else:
+                attr = curses.A_REVERSE if i == cur_item else 0
+                _addcstr(stdscr, y, f" {m[1]} ", w, attr)
+                y += 1
+        _addcstr(stdscr, h - 1, f" repo: {ROOT} ", w, curses.color_pair(1))
         stdscr.refresh()
 
         key = stdscr.getch()
         if key in (ord("q"), 27):
             return 0
         if key in (curses.KEY_UP, ord("k")):
-            idx = (idx - 1) % len(items)
+            pos = (pos - 1) % len(selectable)
         elif key in (curses.KEY_DOWN, ord("j")):
-            idx = (idx + 1) % len(items)
+            pos = (pos + 1) % len(selectable)
         elif key in (curses.KEY_ENTER, 10, 13):
-            items[idx][1](stdscr)
-
-
-def _addnstr(stdscr, y, x, s, n, attr=0) -> None:
-    try:
-        stdscr.addnstr(y, x, s, max(0, n), attr)
-    except Exception:
-        pass
-
-
-def _screen(stdscr, title: str, body: str, color: int = 0) -> None:
-    """Scrollable output screen. left/right or h/l scroll horizontally."""
-    import curses
-
-    lines = body.splitlines() or ["(no output)"]
-    top = 0
-    left = 0
-    while True:
-        stdscr.erase()
-        h, w = stdscr.getmaxyx()
-        _addnstr(stdscr, 0, 0, f" {title} ".ljust(w - 1), w - 1,
-                 curses.color_pair(1) | curses.A_BOLD)
-        _addnstr(stdscr, 1, 0,
-                 " up/down scroll | left/right h-scroll | q/Esc back ".ljust(w - 1),
-                 w - 1, curses.color_pair(4))
-        view_h = max(1, h - 3)
-        for i in range(view_h):
-            li = top + i
-            if li >= len(lines):
-                break
-            _addnstr(stdscr, 2 + i, 0, lines[li][left:], w - 1, color)
-        _addnstr(stdscr, h - 1, 0,
-                 f" {top + 1}-{min(top + view_h, len(lines))}/{len(lines)} ".ljust(w - 1),
-                 w - 1, curses.color_pair(1))
-        stdscr.refresh()
-        key = stdscr.getch()
-        if key in (ord("q"), 27):
-            return
-        if key in (curses.KEY_UP, ord("k")):
-            top = max(0, top - 1)
-        elif key in (curses.KEY_DOWN, ord("j")):
-            top = min(max(0, len(lines) - view_h), top + 1)
-        elif key in (curses.KEY_PPAGE,):
-            top = max(0, top - view_h)
-        elif key in (curses.KEY_NPAGE,):
-            top = min(max(0, len(lines) - view_h), top + view_h)
-        elif key in (curses.KEY_LEFT, ord("h")):
-            left = max(0, left - 4)
-        elif key in (curses.KEY_RIGHT, ord("l")):
-            left += 4
-
-
-def _confirm(stdscr, question: str) -> bool:
-    import curses
-    h, w = stdscr.getmaxyx()
-    _addnstr(stdscr, h - 1, 0, f" {question} [y/N] ".ljust(w - 1), w - 1,
-             curses.color_pair(3) | curses.A_BOLD)
-    stdscr.refresh()
-    key = stdscr.getch()
-    return key in (ord("y"), ord("Y"))
-
-
-def _show_result(stdscr, res: Result) -> None:
-    import curses
-    status = "OK" if res.ok else "FAILED"
-    _screen(stdscr, f"{res.title} [{status} exit={res.code}]", res.output,
-            curses.color_pair(2) if res.ok else curses.color_pair(3))
-
-
-def _t_convert(stdscr) -> None:
-    _screen(stdscr, "Convert", "Building app/ from your Steam Crosshair X...\n\n"
-            "auto-discovered app.asar will be used; see output.\n\nworking...")
-    _show_result(stdscr, act_convert(None))
-
-
-def _t_update(stdscr) -> None:
-    if not _confirm(stdscr, "Update port (git pull) + rebuild app + patch check?"):
-        return
-    _screen(stdscr, "Update", "working...")
-    r1 = act_update_port()
-    r2 = act_update_app(None)
-    body = "===== port update =====\n" + r1.output + "\n===== app rebuild =====\n" + r2.output
-    _show_result(stdscr, Result(r1.ok and r2.ok, "Update", body, r2.code))
-
-
-def _t_update_app(stdscr) -> None:
-    if not _confirm(stdscr, "Rebuild app/ from Steam (re-unpack + patch)?"):
-        return
-    _screen(stdscr, "Update app", "working...")
-    _show_result(stdscr, act_update_app(None))
-
-
-def _t_update_port(stdscr) -> None:
-    _screen(stdscr, "Update port", "working...")
-    _show_result(stdscr, act_update_port())
-
-
-def _t_add_steam(stdscr) -> None:
-    if steam_running():
-        _screen(stdscr, "Add non-Steam game",
-                "Steam is RUNNING.\n\nClose Steam completely, then try again.\n"
-                "Steam rewrites shortcuts.vdf on exit and would lose the edit.\n")
-        return
-    if not _confirm(stdscr, "Add non-Steam game 'Crosshair X (Linux)'? (Steam closed)"):
-        return
-    _screen(stdscr, "Add non-Steam game", "working...")
-    _show_result(stdscr, act_add_steam())
-
-
-def _t_remove_steam(stdscr) -> None:
-    if steam_running():
-        _screen(stdscr, "Remove non-Steam game",
-                "Steam is RUNNING. Close Steam completely, then try again.\n")
-        return
-    if not _confirm(stdscr, f"Remove non-Steam shortcut '{SHORTCUT_NAME}'?"):
-        return
-    _screen(stdscr, "Remove non-Steam game", "working...")
-    _show_result(stdscr, act_remove_steam())
-
-
-def _t_steam_show(stdscr) -> None:
-    _screen(stdscr, "Non-Steam shortcuts", "working...")
-    _show_result(stdscr, act_steam_show())
-
-
-def _t_patch_check(stdscr) -> None:
-    _show_result(stdscr, act_patches("check"))
-
-
-def _t_patch_apply(stdscr) -> None:
-    if not _confirm(stdscr, "Apply bundle patches? (apply.py has backup; 'check' first is safer)"):
-        return
-    _show_result(stdscr, act_patches("apply"))
-
-
-def _t_patch_revert(stdscr) -> None:
-    if not _confirm(stdscr, "Revert all applied bundle patches?"):
-        return
-    _show_result(stdscr, act_patches("revert"))
-
-
-def _t_launch(stdscr) -> None:
-    _show_result(stdscr, act_launch(False))
-
-
-def _t_launch_steam(stdscr) -> None:
-    _show_result(stdscr, act_launch(True))
-
-
-def _t_cursor_build(stdscr) -> None:
-    _screen(stdscr, "Cursor adapter", "building...")
-    _show_result(stdscr, act_cursor_build())
-
-
-def _t_doctor(stdscr) -> None:
-    _screen(stdscr, "Doctor", doctor())
+            menu[cur_item][2](stdscr)
 
 
 def main(argv: list[str] | None = None) -> int:
