@@ -22,7 +22,8 @@ Two frontends share one backend:
   python3 tui.py --cli ...            plain output / scriptable (see --help)
 
 Keys in the TUI: arrows/j/k move, Enter select, q/Esc back/quit;
-left/right scroll inside output. Only your own terminal; no network by itself.
+left/right scroll inside output. The TUI itself opens no network; commands it
+runs (git pull, npm install inside install.sh) may use the network as usual.
 """
 
 from __future__ import annotations

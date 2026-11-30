@@ -91,8 +91,8 @@ LAYOUT
 TUI
 ---
 
-`tui.py` (Python 3 standard library only; no `pip install`, no network of its
-own) gives one menu for the operations people otherwise do by hand. Interactive
+`tui.py` (Python 3 standard library only; no `pip install`; the TUI itself opens
+no network, but commands it runs such as `git pull` / `npm install` may) gives one menu for the operations people otherwise do by hand. Interactive
 curses TUI by default; a numbered fallback menu when curses/a tty is absent;
 and a scriptable CLI (`python3 tui.py --cli <command>`, `python3 tui.py
 --help`).
