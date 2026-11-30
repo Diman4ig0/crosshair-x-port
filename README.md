@@ -119,11 +119,18 @@ and a scriptable CLI (`python3 tui.py --cli <command>`, `python3 tui.py
   app, patch drift, Steam closed, existing shortcut, session; honest
   OK/MISS/unknown, no silent changes.
 
-Menu items are grouped into categories (BUILD / CONVERT, STEAM, PATCHES, RUN,
-CURSOR, DIAGNOSTICS); text is centered. Operations show a live progress bar:
-determinate where the total is known (install.sh stages, patch count) and
-indeterminate otherwise; counts come from real emitted output, never faked;
-q/Esc cancels a running operation; completed output is shown scrollable.
+Appearance (reimplemented in raw curses, Python stdlib only, no new
+dependency; UTF-8 box-drawing with ASCII fallback). Style inspired by
+Charm Bubble Tea / Lip Gloss (rounded bordered panels, braille spinner,
+smooth `━` progress, key-hint footer, adaptive colors) and Textual
+(header/footer, scrollable panels, scrollbar); centered text; categorized
+menu (BUILD / CONVERT, STEAM, PATCHES, RUN, CURSOR, DIAGNOSTICS); a color
+scheme with `C_*` pairs (256-color when available); bordered centered modal
+confirm. Operations show a live progress bar inside a bordered panel:
+determinate where the total is known (install.sh 8 stages, patch count) and
+indeterminate sweeping + spinner otherwise; counts come from real emitted
+output, never faked; elapsed + live tail; q/Esc cancels a running operation;
+completed output is shown in a scrollable bordered view.
 
 What it does NOT do: bundle or ship Crosshair X, unpack anything from Steam
 you don't own, bypass Steam DRM/licensing, hide actions, or change anything

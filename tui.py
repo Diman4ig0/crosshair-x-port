@@ -535,6 +535,45 @@ import threading
 import time
 
 
+# --------------------------------------------------------------------------
+# curses TUI frontend: modern look (rounded panels, spinner, smooth progress,
+# key-hint footer), centered text, categorized menu. Stdlib only.
+# --------------------------------------------------------------------------
+
+import locale
+import queue
+import threading
+import time
+
+# design language inspired by Charm Bubble Tea/Lip Gloss + Textual, reimplemented
+# in raw curses. no new dependency.
+SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⦠", "⦦", "⦧", "⦇", "⦏"]
+# Rounded box (Lip Gloss 'RoundedBorder'); ASCII fallback if unicode unsupported.
+BOX = {"tl": "╭", "tr": "╮", "bl": "╰", "br": "╯", "h": "─", "v": "│"}
+BOX_ASCII = {"tl": "+", "tr": "+", "bl": "+", "br": "+", "h": "-", "v": "|"}
+BAR_FULL = "━"
+BAR_HEAD = "╸"
+BAR_EMPTY = "─"
+SCROLL = "█"
+
+# color pair ids
+C_BORDER = 1
+C_TITLE = 2
+C_OK = 3
+C_ERR = 4
+C_WARN = 5
+C_HINT = 6
+C_SEL = 7
+C_ACCENT = 8
+C_DIM = 9
+
+_UNICODE = True
+
+
+def _glyph(u: str, a: str) -> str:
+    return u if _UNICODE else a
+
+
 def _addnstr(stdscr, y, x, s, n, attr=0) -> None:
     try:
         stdscr.addnstr(y, x, s, max(0, n), attr)
@@ -543,49 +582,84 @@ def _addnstr(stdscr, y, x, s, n, attr=0) -> None:
 
 
 def _addcstr(stdscr, y, s, w, attr=0, x_min=0) -> None:
-    """Draw s horizontally centered within width w. Safe at edges."""
     s = s if len(s) <= max(0, w - 1 - x_min) else s[: max(0, w - 1 - x_min)]
     x = x_min + max(0, (w - x_min - len(s)) // 2)
     _addnstr(stdscr, y, x, s, w - x, attr)
 
 
-def _progress_bar(stdscr, y, w, fraction, label, elapsed) -> None:
-    """Centered progress bar. fraction None => indeterminate sweeping block."""
+def _pair(n: int) -> int:
     import curses
-    bar_w = max(8, min(w - 6, 60))
-    x = max(0, (w - bar_w) // 2)
+    try:
+        return curses.color_pair(n)
+    except Exception:
+        return 0
+
+
+def _box(stdscr, y, x, h, w, title=None, color=0, title_color=0) -> None:
+    """Rounded bordered panel; optional centered title embedded in top border."""
+    if h < 2 or w < 2:
+        return
+    b = BOX if _UNICODE else BOX_ASCII
+    h_line = b["h"]
+    # top
+    _addnstr(stdscr, y, x, b["tl"] + h_line * (w - 2) + b["tr"], w, color)
+    # bottom
+    _addnstr(stdscr, y + h - 1, x, b["bl"] + h_line * (w - 2) + b["br"], w, color)
+    # sides
+    for i in range(1, h - 1):
+        _addnstr(stdscr, y + i, x, b["v"], 1, color)
+        _addnstr(stdscr, y + i, x + w - 1, b["v"], 1, color)
+    if title:
+        t = f" {title} "
+        t = t if len(t) <= w - 4 else t[: max(0, w - 4)]
+        tx = x + max(2, (w - len(t)) // 2)
+        _addnstr(stdscr, y, tx, t, max(0, x + w - tx), title_color or color)
+
+
+def _spinner(elapsed: float) -> str:
+    return SPINNER[int(elapsed * 10) % len(SPINNER)] if _UNICODE else "|/-\\"[int(elapsed * 10) % 4]
+
+
+def _progress_bar(stdscr, y, w, fraction, label, elapsed) -> None:
+    """Centered smooth bar. fraction None => indeterminate sweeping + spinner."""
+    bar_w = max(8, min(w - 8, 56))
+    x = max(1, (w - bar_w - 6) // 2)
+    full, head, empty = (BAR_FULL, BAR_HEAD, BAR_EMPTY) if _UNICODE else ("=", ">", "-")
     if fraction is None:
-        span = max(1, bar_w - 8)
-        pos = int(elapsed * 12) % (span + 8)
-        start = max(0, min(span, pos - 4))
-        cells = []
-        for i in range(bar_w - 2):
-            if start <= i < start + 4:
-                cells.append("=")
-            else:
-                cells.append(" ")
-        bar = "[" + "".join(cells) + "]"
-        pct = "  ? "
+        spin = _spinner(elapsed)
+        span = max(1, bar_w - 6)
+        pos = int(elapsed * 14) % (span + 6)
+        start = max(0, min(span, pos - 3))
+        cells = [head if i == start else (full if start < i < start + 3 else empty)
+                 for i in range(bar_w)]
+        # leading partial + trailing
+        bar = "".join(cells)
+        pct = "    "
+        _addnstr(stdscr, y, x, spin + " ", 2, _pair(C_ACCENT))
+        _addnstr(stdscr, y, x + 2, bar, bar_w, _pair(C_ACCENT))
+        _addnstr(stdscr, y, x + 2 + bar_w + 1, "...", 3, _pair(C_DIM))
     else:
         frac = max(0.0, min(1.0, fraction))
-        fill = int(frac * (bar_w - 2))
-        bar = "[" + "=" * fill + (">" if fill < bar_w - 2 else "") + \
-              " " * max(0, bar_w - 2 - fill - (1 if fill < bar_w - 2 else 0)) + "]"
-        pct = f" {int(frac * 100):3d}%"
-    _addnstr(stdscr, y, x, bar, bar_w, curses.color_pair(2))
-    _addnstr(stdscr, y, x + bar_w + 1, pct, max(0, w - x - bar_w - 1), curses.A_BOLD)
+        fill = int(frac * bar_w)
+        # smooth half cell
+        bar = full * fill + (head if (fill < bar_w and frac * bar_w - fill >= 0.5) else "") \
+            + empty * max(0, bar_w - fill - (1 if (fill < bar_w and frac * bar_w - fill >= 0.5) else 0))
+        bar = bar[:bar_w].ljust(bar_w, empty)
+        pct = f"{int(frac * 100):3d}%"
+        _addnstr(stdscr, y, x, bar, bar_w, _pair(C_OK if frac >= 1.0 else C_ACCENT))
+        _addnstr(stdscr, y, x + bar_w + 1, pct, 4, _pair(C_TITLE))
     if label:
-        _addcstr(stdscr, y + 1, label, w, curses.color_pair(4))
+        _addcstr(stdscr, y + 1, label, w, _pair(C_DIM))
 
 
 def run_op(stdscr, title, argv, total=None, cwd=None, env_extra=None,
            stage_marker=None, count_pred=None, cancelable=True) -> Result:
-    """Run a command streaming output; draw a live progress bar.
+    """Run command streaming output; draw a live panel + progress bar.
 
-    Determinate bar when `total` is known and progress lines are counted
-    (install.sh `== ` stages, patches `[..] id` lines); indeterminate sweeping
-    bar otherwise. q/Esc cancels (terminates the child). No fake progress:
-    counts come from real emitted lines; cancel is honest.
+    Determinate when `total` known (counts REAL emitted lines); indeterminate
+    sweeping + spinner otherwise; no fake progress; elapsed + live tail;
+    q/Esc cancels (terminate child, honest '[cancelled]'); then scrollable
+    result. stdlib only.
     """
     import curses
 
@@ -639,32 +713,44 @@ def run_op(stdscr, title, argv, total=None, cwd=None, env_extra=None,
             elif count_pred and count_pred(line):
                 done += 1
             if line.strip():
-                # show latest real output as live status too
-                label = line.strip()[: max(8, stdscr.getmaxyx()[1] - 6)]
+                label = line.strip()[: max(8, stdscr.getmaxyx()[1] - 8)]
         ret = proc.poll()
         finished = ret is not None and reader_done["v"] and q.empty()
+        elapsed = time.monotonic() - started
 
         stdscr.erase()
         h, w = stdscr.getmaxyx()
-        _addcstr(stdscr, 0, f" {title} ", w, curses.color_pair(1) | curses.A_BOLD)
-        _addcstr(stdscr, 1, shown, w, curses.color_pair(4))
+        # header bar
+        _addnstr(stdscr, 0, 0, " " * (w - 1), w - 1, _pair(C_TITLE))
+        _addcstr(stdscr, 0, title, w, _pair(C_TITLE))
+        # bordered panel
+        px, py, pw, ph = 1, 2, max(4, w - 2), max(4, h - 3)
+        _box(stdscr, py, px, ph, pw, title="running" if not finished else "done",
+             color=_pair(C_BORDER), title_color=_pair(C_ACCENT))
+        _addcstr(stdscr, py + 1, shown, pw - 2, _pair(C_DIM), x_min=px + 1)
         fraction = None
         if total and total > 0:
             fraction = min(1.0, done / total)
-            if finished and (ret == 0):
+            if finished and ret == 0:
                 fraction = 1.0
-        _progress_bar(stdscr, 3, w, fraction, label, time.monotonic() - started)
-        el = int(time.monotonic() - started)
-        _addcstr(stdscr, 5, f"elapsed {el}s   output lines {len(lines)}", w, curses.color_pair(4))
-        # tail of real output, centered
-        tail = lines[-max(1, h - 9):]
+        _progress_bar(stdscr, py + 3, pw - 2 + px, fraction, label, elapsed)
+        info = f"elapsed {int(elapsed)}s   lines {len(lines)}"
+        if total and total > 0:
+            info += f"   {done}/{total}"
+        _addcstr(stdscr, py + 5, info, pw - 2, _pair(C_DIM), x_min=px + 1)
+        # inner output tail
+        inner_top = py + 7
+        inner_h = max(1, py + ph - inner_top - 1)
+        tail = lines[-inner_h:]
         for i, ln in enumerate(tail):
-            yy = 7 + i
-            if yy >= h - 2:
+            yy = inner_top + i
+            if yy >= py + ph - 1:
                 break
-            _addcstr(stdscr, yy, ln, w)
-        if cancelable:
-            _addcstr(stdscr, h - 1, " q/Esc cancel ", w, curses.color_pair(3))
+            _addcstr(stdscr, yy, ln, pw - 2, 0, x_min=px + 1)
+        # footer
+        hint = " q/Esc cancel " if cancelable else " please wait "
+        _addnstr(stdscr, h - 1, 0, " " * (w - 1), w - 1, _pair(C_HINT))
+        _addcstr(stdscr, h - 1, hint, w, _pair(C_HINT))
         stdscr.refresh()
 
         key = stdscr.getch()
@@ -674,7 +760,6 @@ def run_op(stdscr, title, argv, total=None, cwd=None, env_extra=None,
                 proc.terminate()
             except Exception:
                 pass
-
         if finished:
             break
 
@@ -689,12 +774,12 @@ def run_op(stdscr, title, argv, total=None, cwd=None, env_extra=None,
     if cancelled:
         out += "\n[cancelled by user]"
     _screen(stdscr, title + (" [OK]" if ok else " [FAILED]"), out,
-            curses.color_pair(2) if ok else curses.color_pair(3))
+            _pair(C_OK) if ok else _pair(C_ERR))
     return Result(ok, title, out, 130 if cancelled else proc.returncode)
 
 
 def _screen(stdscr, title: str, body: str, color: int = 0) -> None:
-    """Scrollable output, centered title + centered lines; h-scroll."""
+    """Bordered scrollable output panel; centered; h-scroll; scrollbar."""
     import curses
     lines = body.splitlines() or ["(no output)"]
     top = 0
@@ -702,17 +787,29 @@ def _screen(stdscr, title: str, body: str, color: int = 0) -> None:
     while True:
         stdscr.erase()
         h, w = stdscr.getmaxyx()
-        _addcstr(stdscr, 0, f" {title} ", w, curses.color_pair(1) | curses.A_BOLD)
-        _addcstr(stdscr, 1, " up/down scroll | left/right h-scroll | q/Esc back ", w,
-                 curses.color_pair(4))
-        view_h = max(1, h - 3)
+        _addnstr(stdscr, 0, 0, " " * (w - 1), w - 1, _pair(C_TITLE))
+        _addcstr(stdscr, 0, title, w, _pair(C_TITLE))
+        px, py, pw, ph = 1, 2, max(4, w - 2), max(4, h - 3)
+        _box(stdscr, py, px, ph, pw, color=_pair(C_BORDER), title_color=_pair(C_ACCENT))
+        view_h = max(1, ph - 2)
         for i in range(view_h):
             li = top + i
             if li >= len(lines):
                 break
-            _addcstr(stdscr, 2 + i, lines[li][left:], w, color)
-        _addcstr(stdscr, h - 1, f" {top + 1}-{min(top + view_h, len(lines))}/{len(lines)} ",
-                 w, curses.color_pair(1))
+            _addcstr(stdscr, py + 1 + i, lines[li][left:], pw - 3, color, x_min=px + 1)
+        # scrollbar (inside right border)
+        if len(lines) > view_h:
+            track = view_h
+            thumb = max(1, int(track * view_h / len(lines)))
+            pos = int(track * top / max(1, len(lines) - view_h))
+            for i in range(track):
+                ch = SCROLL if pos <= i < pos + thumb else _glyph("│", "|")
+                _addnstr(stdscr, py + 1 + i, px + pw - 2, ch, 1, _pair(C_DIM))
+        hint = "↑/↓ scroll · ←/→ h-scroll · PgUp/PgDn · q/Esc back"
+        _addnstr(stdscr, h - 1, 0, " " * (w - 1), w - 1, _pair(C_HINT))
+        _addcstr(stdscr, h - 1, hint, w, _pair(C_HINT))
+        pos_s = f"{top + 1}-{min(top + view_h, len(lines))}/{len(lines)}"
+        _addnstr(stdscr, h - 1, max(1, w - len(pos_s) - 2), pos_s, len(pos_s), _pair(C_HINT))
         stdscr.refresh()
         key = stdscr.getch()
         if key in (ord("q"), 27):
@@ -732,19 +829,26 @@ def _screen(stdscr, title: str, body: str, color: int = 0) -> None:
 
 
 def _confirm(stdscr, question: str) -> bool:
+    """Centered rounded modal confirm."""
     import curses
     h, w = stdscr.getmaxyx()
-    _addcstr(stdscr, h - 1, f" {question} [y/N] ", w, curses.color_pair(3) | curses.A_BOLD)
+    q = question if len(question) <= w - 12 else question[: max(1, w - 13)]
+    bw = max(len(q) + 8, 24)
+    bh = 5
+    x = max(0, (w - bw) // 2)
+    y = max(0, (h - bh) // 2)
+    _box(stdscr, y, x, bh, bw, title="confirm", color=_pair(C_WARN), title_color=_pair(C_WARN))
+    _addcstr(stdscr, y + 1, q, bw - 2, 0, x_min=x + 1)
+    _addcstr(stdscr, y + 3, "(y)es   (n)o / Enter=no", bw - 2, _pair(C_HINT), x_min=x + 1)
     stdscr.refresh()
     key = stdscr.getch()
     return key in (ord("y"), ord("Y"))
 
 
 def _show_result(stdscr, res: Result) -> None:
-    import curses
     status = "OK" if res.ok else "FAILED"
     _screen(stdscr, f"{res.title} [{status} exit={res.code}]", res.output,
-            curses.color_pair(2) if res.ok else curses.color_pair(3))
+            _pair(C_OK) if res.ok else _pair(C_ERR))
 
 
 def _n_patches() -> int:
@@ -757,7 +861,6 @@ def _n_patches() -> int:
 
 
 def _convert_argv(asar: str | None = None) -> tuple[list[str], str]:
-    """argv for install.sh + informational note. Reuses backend discovery."""
     if asar:
         return (["bash", str(INSTALL), asar], f"app.asar: {asar}\n")
     found = find_app_asar()
@@ -785,14 +888,13 @@ def _t_update(stdscr) -> None:
         out_parts.append("===== port update =====\n" + r1.output)
         ok_all = ok_all and r1.ok
     argv, note = _convert_argv(None)
-    r2 = run_op(stdscr, "Rebuild app (install.sh)", argv,
-                total=8, stage_marker="== ")
+    r2 = run_op(stdscr, "Rebuild app (install.sh)", argv, total=8, stage_marker="== ")
     out_parts.append("===== app rebuild =====\n" + note + r2.output)
     ok_all = ok_all and r2.ok
     if ok_all and (APP / "out/main/index.js").is_file():
         r3 = run_op(stdscr, "Patch check", ["python3", str(PATCH_APPLY), "--check"],
-                    total=_n_patches(),
-                    count_pred=lambda ln: ln.strip().startswith("["), cancelable=False)
+                    total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
+                    cancelable=False)
         out_parts.append("===== patch check =====\n" + r3.output)
         ok_all = ok_all and r3.ok
     _screen(stdscr, "Update [OK]" if ok_all else "Update [FAILED]", "\n".join(out_parts))
@@ -814,18 +916,15 @@ def _t_update_port(stdscr) -> None:
 
 
 def _t_add_steam(stdscr) -> None:
-    import curses
     if steam_running():
         _screen(stdscr, "Add non-Steam game",
                 "Steam is RUNNING.\n\nClose Steam completely, then try again.\n"
-                "Steam rewrites shortcuts.vdf on exit and would lose the edit.\n",
-                curses.color_pair(3))
+                "Steam rewrites shortcuts.vdf on exit and would lose the edit.\n", _pair(C_ERR))
         return
     if not (APP / "node_modules/.bin/electron").exists():
         _screen(stdscr, "Add non-Steam game",
                 "app is not built yet; run Convert first so app/node_modules/electron exists.\n"
-                "Otherwise the Steam shortcut would point at a non-working launcher.\n",
-                curses.color_pair(3))
+                "Otherwise the Steam shortcut would point at a non-working launcher.\n", _pair(C_ERR))
         return
     if not _confirm(stdscr, "Add non-Steam game 'Crosshair X (Linux)'? (Steam closed)"):
         return
@@ -839,11 +938,9 @@ def _t_add_steam(stdscr) -> None:
 
 
 def _t_remove_steam(stdscr) -> None:
-    import curses
     if steam_running():
         _screen(stdscr, "Remove non-Steam game",
-                "Steam is RUNNING. Close Steam completely, then try again.\n",
-                curses.color_pair(3))
+                "Steam is RUNNING. Close Steam completely, then try again.\n", _pair(C_ERR))
         return
     if not _confirm(stdscr, f"Remove non-Steam shortcut '{SHORTCUT_NAME}'?"):
         return
@@ -861,8 +958,7 @@ def _t_patch_check(stdscr) -> None:
         _screen(stdscr, "Patches", "app not built; convert first\n")
         return
     run_op(stdscr, "Patches: check", ["python3", str(PATCH_APPLY), "--check"],
-           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
-           cancelable=False)
+           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["), cancelable=False)
 
 
 def _t_patch_apply(stdscr) -> None:
@@ -872,8 +968,7 @@ def _t_patch_apply(stdscr) -> None:
     if not _confirm(stdscr, "Apply bundle patches? (apply.py keeps backup; 'check' first is safer)"):
         return
     run_op(stdscr, "Patches: apply", ["python3", str(PATCH_APPLY)],
-           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
-           cancelable=False)
+           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["), cancelable=False)
 
 
 def _t_patch_revert(stdscr) -> None:
@@ -883,8 +978,7 @@ def _t_patch_revert(stdscr) -> None:
     if not _confirm(stdscr, "Revert all applied bundle patches?"):
         return
     run_op(stdscr, "Patches: revert", ["python3", str(PATCH_APPLY), "--revert"],
-           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["),
-           cancelable=False)
+           total=_n_patches(), count_pred=lambda ln: ln.strip().startswith("["), cancelable=False)
 
 
 def _t_launch(stdscr) -> None:
@@ -902,8 +996,7 @@ def _t_cursor_build(stdscr) -> None:
     out_bin = Path.home() / ".local/bin/crosshairx-cursor-adapter"
     out_bin.parent.mkdir(parents=True, exist_ok=True)
     run_op(stdscr, "Cursor adapter: go build",
-           ["go", "build", "-o", str(out_bin), "."], cwd=CURSOR_ADAPTER,
-           cancelable=False)
+           ["go", "build", "-o", str(out_bin), "."], cwd=CURSOR_ADAPTER, cancelable=False)
 
 
 def _t_doctor(stdscr) -> None:
@@ -913,19 +1006,43 @@ def _t_doctor(stdscr) -> None:
 def _tui_main(stdscr) -> int:
     import curses
 
+    # UTF-8 locale for unicode box-drawing/spinner; fall back to ASCII glyphs.
+    global _UNICODE
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except Exception:
+        pass
+    enc = (sys.stdout.encoding or "").lower()
+    _UNICODE = ("utf" in enc) or enc in ("utf-8", "utf8", "")
+
     curses.curs_set(0)
     stdscr.keypad(True)
     try:
         curses.start_color()
         curses.use_default_colors()
-        curses.init_pair(1, curses.COLOR_CYAN, -1)
-        curses.init_pair(2, curses.COLOR_GREEN, -1)
-        curses.init_pair(3, curses.COLOR_RED, -1)
-        curses.init_pair(4, curses.COLOR_YELLOW, -1)
+        if curses.COLORS >= 256:
+            curses.init_pair(C_BORDER, 240, -1)
+            curses.init_pair(C_TITLE, 15, 24)
+            curses.init_pair(C_OK, 114, -1)
+            curses.init_pair(C_ERR, 203, -1)
+            curses.init_pair(C_WARN, 214, -1)
+            curses.init_pair(C_HINT, 250, 236)
+            curses.init_pair(C_SEL, 16, 39)
+            curses.init_pair(C_ACCENT, 39, -1)
+            curses.init_pair(C_DIM, 245, -1)
+        else:
+            curses.init_pair(C_BORDER, curses.COLOR_WHITE, -1)
+            curses.init_pair(C_TITLE, curses.COLOR_WHITE, curses.COLOR_BLUE)
+            curses.init_pair(C_OK, curses.COLOR_GREEN, -1)
+            curses.init_pair(C_ERR, curses.COLOR_RED, -1)
+            curses.init_pair(C_WARN, curses.COLOR_YELLOW, -1)
+            curses.init_pair(C_HINT, curses.COLOR_WHITE, curses.COLOR_BLACK)
+            curses.init_pair(C_SEL, curses.COLOR_BLACK, curses.COLOR_CYAN)
+            curses.init_pair(C_ACCENT, curses.COLOR_CYAN, -1)
+            curses.init_pair(C_DIM, curses.COLOR_WHITE, -1)
     except Exception:
         pass
 
-    # categorized menu: ("header", name) / ("item", label, fn)
     menu: list[tuple] = [
         ("header", "BUILD / CONVERT"),
         ("item", "Convert: build port from your Steam copy", _t_convert),
@@ -949,29 +1066,43 @@ def _tui_main(stdscr) -> int:
         ("item", "Doctor: read-only health check", _t_doctor),
     ]
     selectable = [i for i, m in enumerate(menu) if m[0] == "item"]
+    pos = 0
 
-    pos = 0  # index into selectable
     while True:
         stdscr.erase()
         h, w = stdscr.getmaxyx()
-        _addcstr(stdscr, 0, " Crosshair X 15.5.6 - Linux Port - TUI ", w,
-                 curses.color_pair(1) | curses.A_BOLD)
-        _addcstr(stdscr, 1,
-                 " arrows/jk move | Enter select | q/Esc quit | own Steam copy; no piracy; Steam closed for shortcut edits ",
-                 w, curses.color_pair(4))
+        # top header bar
+        _addnstr(stdscr, 0, 0, " " * (w - 1), w - 1, _pair(C_TITLE))
+        _addnstr(stdscr, 0, 1, _glyph("◆", "*"), 1, _pair(C_TITLE))
+        _addcstr(stdscr, 0, "Crosshair X 15.5.6 · Linux Port · TUI", w, _pair(C_TITLE))
+        # bottom hint bar
+        hint = "↑/↓ or jk move · Enter select · q quit · own Steam copy, no piracy · Steam closed for shortcut edits"
+        _addnstr(stdscr, h - 1, 0, " " * (w - 1), w - 1, _pair(C_HINT))
+        _addcstr(stdscr, h - 1, hint, w, _pair(C_HINT))
+        # bordered, centered menu panel
+        px, py, pw, ph = 1, 2, max(4, w - 2), max(4, h - 3)
+        _box(stdscr, py, px, ph, pw, title="menu", color=_pair(C_BORDER), title_color=_pair(C_ACCENT))
         cur_item = selectable[pos]
-        y = 3
+        y = py + 1
+        inner_w = pw - 2
+        # vertical centering of menu inside panel
+        total_lines = len(menu)
+        if total_lines < ph - 2:
+            y += (ph - 2 - total_lines) // 2
         for i, m in enumerate(menu):
-            if y >= h - 2:
+            if y >= py + ph - 1:
                 break
             if m[0] == "header":
-                _addcstr(stdscr, y, f"-- {m[1]} --", w, curses.color_pair(4) | curses.A_BOLD)
+                _addcstr(stdscr, y, _glyph("── ", "-- ") + m[1] + _glyph(" ──", " --"),
+                         inner_w, _pair(C_ACCENT) | curses.A_BOLD, x_min=px + 1)
                 y += 1
             else:
-                attr = curses.A_REVERSE if i == cur_item else 0
-                _addcstr(stdscr, y, f" {m[1]} ", w, attr)
+                selected = (i == cur_item)
+                marker = _glyph("▸ ", "> ") if selected else "  "
+                label = marker + m[1]
+                attr = (_pair(C_SEL) | curses.A_BOLD) if selected else 0
+                _addcstr(stdscr, y, label, inner_w, attr, x_min=px + 1)
                 y += 1
-        _addcstr(stdscr, h - 1, f" repo: {ROOT} ", w, curses.color_pair(1))
         stdscr.refresh()
 
         key = stdscr.getch()
