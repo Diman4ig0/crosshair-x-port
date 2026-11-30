@@ -39,10 +39,11 @@ if [[ $# -ge 1 ]]; then
 else
   ASAR=""
   CANDIDATES=()
-  for root in "$HOME/.local/share/Steam/steamapps" "$HOME/.steam/steam" "$HOME/.steam/root/steamapps"; do
+  for root in "$HOME/.local/share/Steam" "$HOME/.local/share/Steam/steamapps" \
+              "$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.steam/root/steamapps"; do
     [[ -d "$root" ]] || continue
     while IFS= read -r f; do CANDIDATES+=("$f"); done \
-      < <(find "$root" -maxdepth 3 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
+      < <(find "$root" -maxdepth 6 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
   done
   # Separate Steam libraries are listed in libraryfolders.vdf.
   for vdf in "$HOME/.steam/steam/libraryfolders.vdf" \
@@ -51,7 +52,7 @@ else
     while IFS= read -r lib; do
       [[ -d "$lib" ]] || continue
       while IFS= read -r f; do CANDIDATES+=("$f"); done \
-        < <(find "$lib" -maxdepth 2 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
+        < <(find "$lib" -maxdepth 6 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
     done < <(grep -oE '"path"[[:space:]]*"[^"]+"' "$vdf" | sed -E 's/.*"path"[[:space:]]*"([^"]+)".*/\1/' | sed 's/\\\\/\//g')
   done
 

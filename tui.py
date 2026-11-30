@@ -181,7 +181,11 @@ def act_convert(asar: str | None = None) -> Result:
         note = ""
         if found:
             note = "auto-discovered app.asar:\n" + "\n".join(f"  {p}" for p in found) + "\n\n"
-        argv = ["bash", str(INSTALL)]
+            # forward the discovered app.asar explicitly; do not rely on
+            # install.sh's own (more limited) discovery.
+            argv = ["bash", str(INSTALL), str(found[0])]
+        else:
+            argv = ["bash", str(INSTALL)]  # let install.sh try its own discovery
         res = run_cmd("Convert (install.sh)", argv)
         res.output = note + res.output
         return res
@@ -370,10 +374,15 @@ def doctor() -> str:
     steam_root = Path.home() / ".local/share/Steam"
     line(ok if steam_root.is_dir() else no, f"Steam root: {steam_root}")
     show = act_steam_show()
-    has_shortcut = SHORTCUT_NAME in show.output or "Crosshair X" in show.output
-    line(ok if has_shortcut else unk,
-         f"non-Steam shortcut '{SHORTCUT_NAME}': "
-         + ("present" if has_shortcut else "not confirmed"))
+    exact = SHORTCUT_NAME in show.output
+    any_cx = "Crosshair X" in show.output
+    if exact:
+        label = f"non-Steam shortcut '{SHORTCUT_NAME}': present"
+    elif any_cx:
+        label = f"non-Steam Crosshair X shortcut present (not '{SHORTCUT_NAME}'; 'add' would add a separate one)"
+    else:
+        label = f"non-Steam shortcut '{SHORTCUT_NAME}': not confirmed"
+    line(ok if (exact or any_cx) else unk, label)
 
     # compositor hint
     xdg = os.environ.get("XDG_CURRENT_DESKTOP", "") + " " + os.environ.get("XDG_SESSION_TYPE", "")
@@ -755,6 +764,7 @@ def _convert_argv(asar: str | None = None) -> tuple[list[str], str]:
     note = ""
     if found:
         note = "auto-discovered app.asar: " + str(found[0]) + "\n"
+        return (["bash", str(INSTALL), str(found[0])], note)
     return (["bash", str(INSTALL)], note)
 
 
