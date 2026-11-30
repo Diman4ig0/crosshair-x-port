@@ -44,6 +44,9 @@ anti-cheat is not bypassed.
 PORT LICENSING
 --------------
 
-The port code (patches, stubs, tools, documentation) is distributed under
-whatever terms you choose. Before publishing, check that the Crosshair X licence
-permits derivative works, and state that in the archive README.
+The port code (patches, stubs, tools, documentation) in this repository is
+licensed under the MIT License; see LICENSE. The license covers only the
+port-authored code. Before publishing, check that the Crosshair X licence
+permits derivative works; that licence, not LICENSE, governs Crosshair X
+itself, which is the property of CenterPoint Gaming and is not redistributed
+here.

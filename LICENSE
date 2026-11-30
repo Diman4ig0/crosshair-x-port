@@ -1,0 +1,37 @@
+MIT License
+
+Copyright (c) 2026 f0z
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+SCOPE
+
+This license covers only the port-authored code in this repository: the bundle
+patches, the Windows-module shims, the cursor adapter, the build/launch tools,
+the compositor configurations and the documentation.
+
+It does NOT cover Crosshair X itself. Crosshair X is the property of
+CenterPoint Gaming and is not redistributed here; it is not licensed under this
+license, and nothing in this license grants any rights in Crosshair X. Users
+must obtain Crosshair X themselves (Steam) and comply with its own license
+terms. The Crosshair X license terms, not this file, determine whether
+derivative works such as this port may be distributed; check them before
+publishing. This port does not bypass Steam DRM or licensing.

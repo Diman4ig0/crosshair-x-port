@@ -215,3 +215,10 @@ LICENCE AND DISTRIBUTION
 Crosshair X itself is the property of CenterPoint Gaming. This archive contains
 only the changes, tools and documentation created for the port. Before
 publishing, make sure the Crosshair X licence terms allow it.
+
+The port-authored code in this repository is licensed under the MIT License
+(see LICENSE): you may freely use, copy, modify, merge, publish, distribute,
+sublicense and sell it, keeping the copyright notice, and it is provided
+"as is" without warranty. This does not grant any rights in Crosshair X
+itself, which remains subject to its own licence; you need your own copy of
+Crosshair X (Steam) and must comply with its terms.
