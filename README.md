@@ -39,6 +39,14 @@ QUICK START
     ./install.sh                  # finds app.asar in the Steam libraries and builds
     ./run.sh                      # launch
 
+or use the terminal UI (Python 3 standard library only, no extra packages):
+
+    python3 tui.py                # interactive TUI: convert / update / add to Steam
+    python3 tui.py doctor         # read-only health check
+    python3 tui.py --help         # scriptable CLI modes
+
+See TUI below.
+
 What install.sh does: unpacks app.asar, copies resources/, writes a package.json
 without the Windows-only dependencies, installs the npm packages, applies the
 patches, and extracts the tray icon. Steam files are left alone.
@@ -51,6 +59,7 @@ LAYOUT
 ------
 
     install.sh                    build the port from a Steam copy
+    tui.py                        terminal UI wrapping convert/update/non-Steam/patches
     run.sh                        launch
     steam-launch.sh               launch from Steam (sets SteamAppId)
     STATUS.md                     what works, what does not, what is impossible
@@ -77,6 +86,42 @@ LAYOUT
     docs/
       PORT_ANALYSIS.md            analysis of v15.5.6 and the Windows binding points
       SECURITY.md                 security review of the port and of the original
+
+
+TUI
+---
+
+`tui.py` (Python 3 standard library only; no `pip install`, no network of its
+own) gives one menu for the operations people otherwise do by hand. Interactive
+curses TUI by default; a numbered fallback menu when curses/a tty is absent;
+and a scriptable CLI (`python3 tui.py --cli <command>`, `python3 tui.py
+--help`).
+
+* CONVERT - runs `./install.sh`, building `app/` from your own Steam copy of
+  Crosshair X (finds `app.asar`, or `--asar PATH`). Needs Node.js 18+/npm.
+* UPDATE - `git pull --ff-only` this port, rebuild `app/`, re-apply patches,
+  then `patches/apply.py --check`. On a Crosshair X version bump, `app/` is
+  re-unpacked and patches re-applied; if a patch anchor is lost the patch
+  check reports DRIFT/MISSING honestly instead of pretending success.
+* ADD/REMOVE NON-STEAM GAME - wraps `linux/tools/steam-shortcut.py`, which
+  adds/removes a `Crosshair X (Linux)` shortcut running `steam-launch.sh`.
+  Steam MUST BE CLOSED (Steam rewrites `shortcuts.vdf` on exit); the writer
+  has a byte-for-byte round-trip safety check and makes `shortcuts.vdf.bak`.
+  The app must be built first. Recommended: hide (not delete) the original
+  Windows Crosshair X entry; add compositor rules (see compositor/). NOTE:
+  Steamworks is NOT implemented; SteamAppId 1366800 only stops Crosshair X
+  thinking Steam is absent.
+* PATCHES - `check` (dry-run), `apply`, `revert` (apply.py; backup kept).
+* LAUNCH - `run.sh`, or `steam-launch.sh` (`--from-steam`); detached, no
+  hidden work.
+* CURSOR ADAPTER - `go build` the Go cursor adapter (optional).
+* DOCTOR - read-only checks: python3/node/npm/git/go, your app.asar, built
+  app, patch drift, Steam closed, existing shortcut, session; honest
+  OK/MISS/unknown, no silent changes.
+
+What it does NOT do: bundle or ship Crosshair X, unpack anything from Steam
+you don't own, bypass Steam DRM/licensing, hide actions, or change anything
+without an explicit menu choice / CLI flag.
 
 
 WHAT HAD TO CHANGE
