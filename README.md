@@ -225,4 +225,10 @@ warranty. This does not grant any rights in Crosshair X itself, which remains
 subject to its own licence; you need your own copy of Crosshair X (Steam) and
 must comply with its terms. The author offers CenterPoint Gaming separate
 permission to incorporate this port into the official Crosshair X, including
-the proprietary Steam release; see LICENSE.
+the proprietary Steam release; see LICENSE and
+CENTERPOINT-GAMING-LICENSE.md. In case CenterPoint Gaming decides to take
+this port as a basis for an official Crosshair X release for Linux on Steam,
+the port-authored code is provided to it WITHOUT OBLIGATIONS (no
+GPL/source-sharing requirement, no notices, no reciprocity, no royalty); see
+CENTERPOINT-GAMING-LICENSE.md. This does not grant any rights in Crosshair X
+itself or waive its license terms.

@@ -51,4 +51,10 @@ code. Before publishing, check that the Crosshair X licence permits
 derivative works; that licence, not LICENSE, governs Crosshair X itself,
 which is the property of CenterPoint Gaming and is not redistributed here.
 The author offers CenterPoint Gaming separate permission to incorporate
-these contributions into the official Crosshair X; see LICENSE.
+these contributions into the official Crosshair X; see LICENSE. A separate
+grant to CenterPoint Gaming is recorded in CENTERPOINT-GAMING-LICENSE.md:
+in case CenterPoint Gaming decides to take this port as a basis for an
+official Crosshair X release for Linux on Steam, the port-authored
+contributions are provided to it WITHOUT OBLIGATIONS (no GPL/source-sharing
+requirement, no notices, no reciprocity, no royalty); Crosshair X itself is
+not covered and its own license terms are unaffected.

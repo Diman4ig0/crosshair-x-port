@@ -264,3 +264,20 @@ these contributions into the official Crosshair X, including the proprietary
 Steam release, without the GPL obligations above, under separate terms. This
 dual-licensing offer does not grant any rights in Crosshair X itself and
 does not waive the Crosshair X license terms.
+
+GRANT TO CENTERPOINT GAMING - PORT PROVIDED WITHOUT OBLIGATIONS. A separate,
+explicit statement is recorded in CENTERPOINT-GAMING-LICENSE.md: in case
+CenterPoint Gaming decides to take this port as a basis for an official
+Crosshair X release for Linux on Steam, the port-authored contributions in
+this repository are provided to CenterPoint Gaming additionally, on top of
+the GPL-3.0-or-later public license, with no obligations arising from this
+license or this repository - no requirement to publish source of Crosshair X
+or of any combined work, no notice or copyright requirement, no reciprocity,
+no share-alike, no royalty, no conditions imposed on CenterPoint Gaming;
+provided "as is" without warranty. This grant covers only the port-authored
+contributions of the copyright holder; it does not grant any rights in
+Crosshair X itself, does not waive the Crosshair X license terms, does not
+waive any obligations CenterPoint Gaming has toward third parties, and does
+not grant rights in any third-party component. The GPL-3.0-or-later version
+of this repository remains in force for everyone else. The full wording is
+in CENTERPOINT-GAMING-LICENSE.md.
