@@ -53,17 +53,22 @@ def sidecar(cfg: Path) -> Path:
     return cfg.with_name("crosshairx-port-launch-options.original")
 
 
-def build_value(old: str) -> str:
+def launcher_value() -> str:
+    """The launcher to use; --launcher can point at an already-built port."""
+    return '"' + str(LAUNCHER) + '"'
+
+
+def build_value(old: str, value: str | None = None) -> str:
     """Preserve the user's existing launch-options wrapper (e.g. gamescope).
 
-    Their current value is `gamescope ... -- %command% -vulkan ...`. We keep
-    everything and replace ONLY %command% with the port launcher. If there's
-    no %command%, use just the launcher and say so. Nothing else is changed.
+    We keep everything and replace ONLY %command% with the port launcher. If
+    there's no %command%, use just the launcher. Nothing else is changed.
     """
+    v = value or launcher_value()
     if "%command%" in old:
         before, after = old.split("%command%", 1)
-        return before + VALUE_PREFIX + after
-    return VALUE_PREFIX
+        return before + v + after
+    return v
 
 
 def steam_running() -> bool:
@@ -151,7 +156,13 @@ def main() -> int:
     ap.add_argument("--remove", action="store_true", help="remove our LaunchOptions for appid 1366800")
     ap.add_argument("--show", action="store_true", help="show current LaunchOptions")
     ap.add_argument("--dry-run", action="store_true", help="print what would change; no writes")
+    ap.add_argument("--launcher", default=None,
+                    help="explicit launcher path (default: this repo's steam-launch.sh); "
+                         "use an already-built port when this repo has no app/")
     args = ap.parse_args()
+    global LAUNCHER
+    if args.launcher:
+        LAUNCHER = Path(args.launcher).expanduser().resolve()
 
     cfg = choose_config()
     if not cfg:
@@ -179,6 +190,9 @@ def main() -> int:
         if args.install and not LAUNCHER.is_file():
             print(f"ERROR: launcher missing: {LAUNCHER}", file=sys.stderr)
             return 1
+        if args.install and not (LAUNCHER.parent / "app/node_modules/.bin/electron").exists():
+            print(f"WARNING: launcher {LAUNCHER} has no built app/; pressing Play would fail. "
+                  f"Build it first (./install.sh / python3 tui_min.py install).", file=sys.stderr)
         if args.remove:
             orig_file = sidecar(cfg)
             if orig_file.is_file():
@@ -189,7 +203,7 @@ def main() -> int:
         elif args.dry_run and not args.install:
             new_value = None
         else:
-            new_value = build_value(current if current != "not present" else "")
+            new_value = build_value(current if current != "not present" else "", launcher_value())
             if current != "not present" and "%command%" not in current:
                 print("note: existing LaunchOptions has no %command%; wrapper was replaced (backup kept).")
             if current != "not present":
@@ -213,7 +227,8 @@ def main() -> int:
             shutil.copy2(bak, cfg)
             return 1
         vl = launch_line(verify, vb)
-        if (new_value is None and vl) or (new_value is not None and (not vl or VALUE_PREFIX.replace('"', '\\"') not in vl.group(1))):
+        expected = launcher_value().replace('"', '\\"')
+        if (new_value is None and vl) or (new_value is not None and (not vl or expected not in vl.group(1))):
             print("ERROR: verification failed; restoring backup", file=sys.stderr)
             shutil.copy2(bak, cfg)
             return 1
