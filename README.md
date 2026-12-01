@@ -41,9 +41,8 @@ QUICK START
 
 or use the terminal UI (Python 3 standard library only, no extra packages):
 
-    python3 tui.py                # interactive TUI: convert / update / add to Steam
-    python3 tui.py doctor         # read-only health check
-    python3 tui.py --help         # scriptable CLI modes
+    python3 tui_min.py           # ONLY UI: 1 Install / 2 Update / 3 Uninstall
+    python3 tui_min.py install    # scriptable CLI modes
 
 See TUI below.
 
@@ -59,7 +58,7 @@ LAYOUT
 ------
 
     install.sh                    build the port from a Steam copy
-    tui.py                        terminal UI wrapping convert/update/non-Steam/patches
+    tui_min.py                    ONLY UI: Install / Update / Uninstall
     run.sh                        launch
     steam-launch.sh               launch from Steam (sets SteamAppId)
     STATUS.md                     what works, what does not, what is impossible
@@ -88,57 +87,56 @@ LAYOUT
       SECURITY.md                 security review of the port and of the original
 
 
-TUI
----
+TUI (3 options only)
+--------------------
 
-`tui.py` (Python 3 standard library only; no `pip install`; the TUI itself opens
-no network, but commands it runs such as `git pull` / `npm install` may) gives one menu for the operations people otherwise do by hand. Interactive
-curses TUI by default; a numbered fallback menu when curses/a tty is absent;
-and a scriptable CLI (`python3 tui.py --cli <command>`, `python3 tui.py
---help`).
+`tui_min.py` is the ONLY UI (Python 3 stdlib). Full `tui.py` archived in
+`archive/`; nothing else needed.
 
-* CONVERT - runs `./install.sh`, building `app/` from your own Steam copy of
-  Crosshair X (finds `app.asar`, or `--asar PATH`). Needs Node.js 18+/npm.
-* UPDATE - `git pull --ff-only` this port, rebuild `app/`, re-apply patches,
-  then `patches/apply.py --check`. On a Crosshair X version bump, `app/` is
-  re-unpacked and patches re-applied; if a patch anchor is lost the patch
-  check reports DRIFT/MISSING honestly instead of pretending success.
-* ADD/REMOVE NON-STEAM GAME - wraps `linux/tools/steam-shortcut.py`, which
-  adds/removes a `Crosshair X (Linux)` shortcut running `steam-launch.sh`.
-  Steam MUST BE CLOSED (Steam rewrites `shortcuts.vdf` on exit); the writer
-  has a byte-for-byte round-trip safety check and makes `shortcuts.vdf.bak`.
-  The app must be built first. Recommended: hide (not delete) the original
-  Windows Crosshair X entry; add compositor rules (see compositor/). NOTE:
-  Steamworks is NOT implemented; SteamAppId 1366800 only stops Crosshair X
-  thinking Steam is absent.
-* PATCHES - `check` (dry-run), `apply`, `revert` (apply.py; backup kept).
-* LAUNCH - `run.sh`, or `steam-launch.sh` (`--from-steam`); detached, no
-  hidden work.
-* CURSOR ADAPTER - `go build` the Go cursor adapter (optional).
-* AUTOSTART - XDG autostart at login via `linux/tools/autostart.py`
-  (`--install`/`--remove`/`--show`/`--dry-run`; explicit; nothing silent;
-  needs an XDG-autostart session; bare tiling WMs use compositor `exec`;
-  app's own autostart still can't work since `winreg` is empty; not Steam).
-* DOCTOR - read-only checks: python3/node/npm/git/go, your app.asar, built
-  app, patch drift, Steam closed, existing shortcut, session; honest
-  OK/MISS/unknown, no silent changes.
+    python3 tui_min.py              # numbered menu: 1 Install / 2 Update / 3 Uninstall
+    python3 tui_min.py install      # same, scriptable
+    python3 tui_min.py update
+    python3 tui_min.py uninstall
 
-Appearance (reimplemented in raw curses, Python stdlib only, no new
-dependency; UTF-8 box-drawing with ASCII fallback). Style inspired by
-Charm Bubble Tea / Lip Gloss (rounded bordered panels, braille spinner,
-smooth `━` progress, key-hint footer, adaptive colors) and Textual
-(header/footer, scrollable panels, scrollbar); centered text; categorized
-menu (BUILD / CONVERT, STEAM, PATCHES, RUN, CURSOR, AUTOSTART, DIAGNOSTICS); a color
-scheme with `C_*` pairs (256-color when available); bordered centered modal
-confirm. Operations show a live progress bar inside a bordered panel:
-determinate where the total is known (install.sh 8 stages, patch count) and
-indeterminate sweeping + spinner otherwise; counts come from real emitted
-output, never faked; elapsed + live tail; q/Esc cancels a running operation;
-completed output is shown in a scrollable bordered view.
+Flow the port is designed for: clone repo -> run `python3 tui_min.py` ->
+choose ONE of the three -> **restart Steam** -> press **Play on the ORIGINAL
+Crosshair X (appid 1366800)** in your library. No separate `Crosshair X
+(Linux)` shortcut is needed.
 
-What it does NOT do: bundle or ship Crosshair X, unpack anything from Steam
-you don't own, bypass Steam DRM/licensing, hide actions, or change anything
-without an explicit menu choice / CLI flag.
+1. **Install** - checks python3/node/npm/bash; `./install.sh` builds `app/`
+   from YOUR purchased Steam Crosshair X (no bundled code, no DRM/licensing
+   change); writes `app/steam_appid.txt` (1366800); then wires Steam's Launch
+   Options for appid 1366800 so that Play launches `steam-launch.sh` (the
+   port) INSTEAD of the original Windows exe. Steam must be CLOSED for this
+   step: `linux/tools/steam_launch_options.py --install` refuses while Steam
+   runs, backs up `localconfig.vdf`, edits only that appid block, and verifies.
+   `--remove` restores. If Steam is running, close it and choose Install again
+   (or run the tool directly). Not tested by pressing Play here.
+2. **Update** - `git pull --ff-only` + rebuild `app/` + `patches/apply.py
+   --check` (honest drift/missing). Restart Steam, press original Play.
+3. **Uninstall** - removes ONLY port artifacts (`app/`, `steam_appid.txt`,
+   `__pycache__`, XDG autostart, non-Steam `Crosshair X (Linux)`, and our
+   LaunchOptions for appid 1366800 if Steam is closed). Does NOT delete your
+   original Crosshair X, Steam, user data, or this repo; not a DRM change.
+
+Steam Playtime: pressing Play on appid 1366800 (with our launch options)
+counts under the original Crosshair X; a separate non-Steam shortcut wouldn't
+merge. Steamworks (achievements/Workshop/stats) is a SEPARATE optional step:
+the `@centerpoint-gaming/steamworks.js` shim is a transparent passthrough
+"cable" to the real MIT Linux napi-rs binding (see
+linux/shims/@centerpoint-gaming/steamworks.js + linux/tools/steamworks_linux.sh),
+NOT a fake and NOT a DRM bypass. Three-option UX does NOT imply achievements
+work; real Steam + appid + ownership + app-level + Steamworks definitions + 
+verification are required. No guarantees.
+
+Manual equivalent of the launch-options wiring (if Steam refuses/is running):
+
+    python3 linux/tools/steam_launch_options.py --show|--install|--remove|--dry-run
+
+'`%command%`' must NOT be appended: `steam-launch.sh` execs the port and never
+calls the original `CrosshairX.exe`. Disable Proton/Steam Play for this app
+if Steam tries to launch the Windows exe via Proton instead. Verify by
+pressing Play after restarting Steam. NO Steam config edited while running.
 
 
 WHAT HAD TO CHANGE

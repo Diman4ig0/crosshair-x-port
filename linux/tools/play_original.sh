@@ -26,7 +26,9 @@ fi
 
 cat <<TXT
 
-Press Play on ORIGINAL Crosshair X (appid 1366800), not a separate 'Crosshair X (Linux)':
+Play on ORIGINAL Crosshair X (appid 1366800), not a separate 'Crosshair X (Linux)':
+Automatic wiring: python3 linux/tools/steam_launch_options.py --install
+(requires Steam CLOSED; backup + verify + --remove to restore). Manual equivalent:
 
   1) Steam -> ORIGINAL Crosshair X -> Properties -> General -> LAUNCH OPTIONS.
   2) Set launch options to REPLACE %command% (do not append), exactly:
@@ -34,16 +36,13 @@ Press Play on ORIGINAL Crosshair X (appid 1366800), not a separate 'Crosshair X 
          "$LAUNCH"
 
      (leave %command% OUT so the original Windows CrosshairX.exe is NOT launched;
-      steam-launch.sh execs the Linux port; it does not call %command%).
+      steam-launch.sh execs the port; it does not call %command%).
   3) If Steam Play/Proton is enabled for Crosshair X, disable it for this app
      or choose Steam Linux Runtime / no compatibility tool, so Steam does not
-     try to run the original Windows exe via Proton INSTEAD of your launch
-     options. (Exact UI depends on your Steam version; verify.)
-  4) REMOVE/HIDE a separate non-Steam 'Crosshair X (Linux)' shortcut so you
-     have ONE Play button on appid 1366800 (hide original Windows entry is
-     optional but then you can't press original Play; DON'T delete it if you
-     want original Play -> replace launch options instead).
-     Hide original Windows entry is NOT what you want here.
+     run the original Windows exe via Proton INSTEAD of your launch options.
+     (Exact UI depends on your Steam version; verify.)
+  4) REMOVE/HIDE a separate non-Steam 'Crosshair X (Linux)' shortcut so there
+     is ONE Play button on appid 1366800.
   5) CLOSE/RESTART Steam, then press PLAY on original Crosshair X.
 
 Already set for you: SteamAppId=SteamGameId=1366800 (steam-launch.sh);

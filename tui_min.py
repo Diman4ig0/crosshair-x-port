@@ -19,7 +19,7 @@ No Steamworks faking; no DRM/licensing bypass. Steamworks-on-Linux is a
 SEPARATE optional step (see linux/shims/@centerpoint-gaming/steamworks.js +
 linux/tools/steamworks_linux.sh); 3-option UX does not imply achievements.
 
-(The full-featured `tui.py` remains; this is a deliberately minimal 3-item UI.)
+This is the ONLY supported UI. The old full tui.py is archived under archive/.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ PATCH_APPLY = ROOT / "patches" / "apply.py"
 STEAM_SHORTCUT = ROOT / "linux" / "tools" / "steam-shortcut.py"
 AUTOSTART_TOOL = ROOT / "linux" / "tools" / "autostart.py"
 PLAY_ORIGINAL = ROOT / "linux" / "tools" / "play_original.sh"
+LAUNCH_OPTIONS = ROOT / "linux" / "tools" / "steam_launch_options.py"
 AUTOSTART_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / "crosshair-x.desktop"
 SHORTCUT_NAME = "Crosshair X (Linux)"
 APPID = "1366800"
@@ -78,6 +79,16 @@ def install() -> int:
         return rc
     # prepare original-Play wiring instructions (does NOT edit Steam)
     run(["bash", str(PLAY_ORIGINAL)])
+    print("\n== Wiring Play on ORIGINAL Crosshair X (appid 1366800) ==")
+    print("(requires Steam CLOSED; Steam rewrites localconfig.vdf on exit)")
+    if steam_running():
+        print("Steam is RUNNING: NOT editing Steam config. Close Steam and run 'Install' again,", file=sys.stderr)
+        print("or run: python3 linux/tools/steam_launch_options.py --install", file=sys.stderr)
+        return 1
+    rc = run(["python3", str(LAUNCH_OPTIONS), "--install"])
+    if rc != 0:
+        print("launch-options wiring failed; see output. NOT claiming success.", file=sys.stderr)
+        return rc
     print("\n== RESTART Steam, then press PLAY on ORIGINAL Crosshair X (appid 1366800) ==")
     return 0
 
@@ -137,10 +148,15 @@ def uninstall() -> int:
     if AUTOSTART_TOOL.is_file() and not steam_running():
         run(["python3", str(AUTOSTART_TOOL), "--remove"])
 
+    # restore Steam launch options (only if Steam is CLOSED)
+    if steam_running():
+        print("Steam is RUNNING; NOT touching Steam config. Close Steam and re-run Uninstall,", file=sys.stderr)
+        print("or: python3 linux/tools/steam_launch_options.py --remove", file=sys.stderr)
+    elif LAUNCH_OPTIONS.is_file():
+        run(["python3", str(LAUNCH_OPTIONS), "--remove"])
+
     print("\nUNINSTALL done (port artifacts removed; original Crosshair X / Steam / data untouched).")
-    print("IMPORTANT: remove any manual launch-options override on ORIGINAL Crosshair X yourself")
-    print("(Steam -> appid 1366800 -> Launch Options) to fully restore original launching;")
-    print("we do NOT edit Steam config. RESTART Steam afterwards.")
+    print("Steam launch options for appid 1366800 restored if Steam was closed; RESTART Steam.")
     return 0
 
 
