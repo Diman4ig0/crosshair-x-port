@@ -35,7 +35,7 @@ Steam DRM and licensing are neither bypassed nor touched.
 
 Steamworks remains a stub. Corrected: @centerpoint-gaming/steamworks.js
 v0.5.0 is MIT-licensed, napi-rs, Linux-capable (x86_64-unknown-linux-gnu) with
-source at github.com/Centerpoint-Gaming/steamworks.js; it is not sourceless.
+source upstream github.com/ceifa/steamworks.js (github.com/Centerpoint-Gaming/steamworks.js referenced in shipped package.json is not accessible); it is not sourceless.
 But the shipped app has only a win64 build + steam_api64.dll, and real
 Steamworks would need a Linux binding + libsteam_api.so + appid + Steam +
 ownership + real calls. This port will NOT replace it by bypassing DRM, by
