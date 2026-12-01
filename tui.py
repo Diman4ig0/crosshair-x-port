@@ -566,6 +566,8 @@ C_HINT = 6
 C_SEL = 7
 C_ACCENT = 8
 C_DIM = 9
+C_MODAL = 10
+C_SHADE = 11
 
 _UNICODE = True
 
@@ -829,7 +831,12 @@ def _screen(stdscr, title: str, body: str, color: int = 0) -> None:
 
 
 def _confirm(stdscr, question: str) -> bool:
-    """Centered rounded modal confirm."""
+    """Centered rounded modal confirm with opaque backdrop + solid panel.
+
+    Not transparent: a fullscreen dimmed backdrop clears underlying text and
+    the modal interior is filled with a solid background color, so the prompt
+    stays readable over anything beneath.
+    """
     import curses
     h, w = stdscr.getmaxyx()
     q = question if len(question) <= w - 12 else question[: max(1, w - 13)]
@@ -837,9 +844,18 @@ def _confirm(stdscr, question: str) -> bool:
     bh = 5
     x = max(0, (w - bw) // 2)
     y = max(0, (h - bh) // 2)
-    _box(stdscr, y, x, bh, bw, title="confirm", color=_pair(C_WARN), title_color=_pair(C_WARN))
-    _addcstr(stdscr, y + 1, q, bw - 2, 0, x_min=x + 1)
-    _addcstr(stdscr, y + 3, "(y)es   (n)o / Enter=no", bw - 2, _pair(C_HINT), x_min=x + 1)
+    # 1) fullscreen dimmed backdrop (not transparent; clears what is under it)
+    stdscr.erase()
+    shade = " " * max(0, w - 1)
+    for r in range(max(0, h - 1)):
+        _addnstr(stdscr, r, 0, shade, w - 1, _pair(C_SHADE))
+    # 2) bordered modal
+    _box(stdscr, y, x, bh, bw, title="confirm", color=_pair(C_MODAL), title_color=_pair(C_WARN))
+    # 3) solid opaque interior fill (so nothing shows through)
+    for r in range(y + 1, y + bh - 1):
+        _addnstr(stdscr, r, x + 1, " " * (bw - 2), bw - 2, _pair(C_MODAL))
+    _addcstr(stdscr, y + 1, q, bw - 2, _pair(C_MODAL), x_min=x + 1)
+    _addcstr(stdscr, y + 3, "(y)es   (n)o / Enter=no", bw - 2, _pair(C_WARN) | curses.A_BOLD, x_min=x + 1)
     stdscr.refresh()
     key = stdscr.getch()
     return key in (ord("y"), ord("Y"))
@@ -1030,6 +1046,8 @@ def _tui_main(stdscr) -> int:
             curses.init_pair(C_SEL, 16, 39)
             curses.init_pair(C_ACCENT, 39, -1)
             curses.init_pair(C_DIM, 245, -1)
+            curses.init_pair(C_MODAL, 231, 236)   # solid opaque modal bg
+            curses.init_pair(C_SHADE, 245, 235)   # dimmed fullscreen backdrop
         else:
             curses.init_pair(C_BORDER, curses.COLOR_WHITE, -1)
             curses.init_pair(C_TITLE, curses.COLOR_WHITE, curses.COLOR_BLUE)
@@ -1040,6 +1058,8 @@ def _tui_main(stdscr) -> int:
             curses.init_pair(C_SEL, curses.COLOR_BLACK, curses.COLOR_CYAN)
             curses.init_pair(C_ACCENT, curses.COLOR_CYAN, -1)
             curses.init_pair(C_DIM, curses.COLOR_WHITE, -1)
+            curses.init_pair(C_MODAL, curses.COLOR_WHITE, curses.COLOR_BLACK)
+            curses.init_pair(C_SHADE, curses.COLOR_WHITE, curses.COLOR_BLACK)
     except Exception:
         pass
 
