@@ -48,6 +48,7 @@ INSTALL = ROOT / "install.sh"
 RUN = ROOT / "run.sh"
 STEAM_LAUNCH = ROOT / "steam-launch.sh"
 PATCH_APPLY = PATCHES / "apply.py"
+AUTOSTART_TOOL = ROOT / "linux" / "tools" / "autostart.py"
 
 # --------------------------------------------------------------------------
 # backend: run commands, never shell, capture output, honest status
@@ -301,6 +302,14 @@ def act_launch(from_steam: bool = False) -> Result:
                          f"$XDG_RUNTIME_DIR/crosshair-x-diag/\n", 0)
 
 
+def act_autostart(mode: str) -> Result:
+    if not AUTOSTART_TOOL.is_file():
+        return Result(False, "Autostart", f"missing {AUTOSTART_TOOL}\n", 1)
+    flag = {"install": "--install", "remove": "--remove", "show": "--show",
+            "dry-run": "--dry-run"}.get(mode, "--show")
+    return run_cmd(f"Autostart: {mode}", ["python3", str(AUTOSTART_TOOL), flag])
+
+
 def act_cursor_build() -> Result:
     if not which("go"):
         return Result(False, "Cursor adapter", "Go toolchain not found (optional).\n", 127)
@@ -384,6 +393,12 @@ def doctor() -> str:
         label = f"non-Steam shortcut '{SHORTCUT_NAME}': not confirmed"
     line(ok if (exact or any_cx) else unk, label)
 
+    # XDG autostart
+    autostart_file = (Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+                      / "autostart" / "crosshair-x.desktop")
+    line(ok if autostart_file.is_file() else unk,
+         f"XDG autostart: {'enabled' if autostart_file.is_file() else 'not enabled'} ({autostart_file})")
+
     # compositor hint
     xdg = os.environ.get("XDG_CURRENT_DESKTOP", "") + " " + os.environ.get("XDG_SESSION_TYPE", "")
     line(unk, f"session: {xdg.strip() or 'unknown'}; overlay needs compositor rule, see compositor/")
@@ -425,6 +440,8 @@ def run_cli(argv: list[str]) -> int:
     p = sub.add_parser("launch", help="launch the port")
     p.add_argument("--from-steam", action="store_true", help="use steam-launch.sh")
     sub.add_parser("cursor-build", help="build cursor adapter (Go)")
+    p = sub.add_parser("autostart", help="XDG autostart at login")
+    p.add_argument("mode", choices=["install", "remove", "show", "dry-run"], default="show", nargs="?")
     sub.add_parser("doctor", help="read-only health check")
 
     args = ap.parse_args(argv)
@@ -455,6 +472,8 @@ def run_cli(argv: list[str]) -> int:
         return print_result(act_launch(args.from_steam))
     if cmd == "cursor-build":
         return print_result(act_cursor_build())
+    if cmd == "autostart":
+        return print_result(act_autostart(args.mode))
     if cmd == "doctor":
         print(doctor())
         return 0
@@ -1015,6 +1034,25 @@ def _t_cursor_build(stdscr) -> None:
            ["go", "build", "-o", str(out_bin), "."], cwd=CURSOR_ADAPTER, cancelable=False)
 
 
+def _t_autostart_install(stdscr) -> None:
+    if not _confirm(stdscr, "Enable XDG autostart at login (write ~/.config/autostart)?"):
+        return
+    run_op(stdscr, "Autostart: install",
+           ["python3", str(AUTOSTART_TOOL), "--install"], cancelable=False)
+
+
+def _t_autostart_remove(stdscr) -> None:
+    if not _confirm(stdscr, "Remove XDG autostart entry?"):
+        return
+    run_op(stdscr, "Autostart: remove",
+           ["python3", str(AUTOSTART_TOOL), "--remove"], cancelable=False)
+
+
+def _t_autostart_show(stdscr) -> None:
+    run_op(stdscr, "Autostart: show",
+           ["python3", str(AUTOSTART_TOOL), "--show"], cancelable=False)
+
+
 def _t_doctor(stdscr) -> None:
     _screen(stdscr, "Doctor", doctor())
 
@@ -1082,6 +1120,10 @@ def _tui_main(stdscr) -> int:
         ("item", "Launch port (as Steam would)", _t_launch_steam),
         ("header", "CURSOR"),
         ("item", "Cursor adapter: build (Go)", _t_cursor_build),
+        ("header", "AUTOSTART"),
+        ("item", "Autostart: enable at login (XDG)", _t_autostart_install),
+        ("item", "Autostart: disable", _t_autostart_remove),
+        ("item", "Autostart: show", _t_autostart_show),
         ("header", "DIAGNOSTICS"),
         ("item", "Doctor: read-only health check", _t_doctor),
     ]

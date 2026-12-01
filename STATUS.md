@@ -100,9 +100,13 @@ Discord Rich Presence
   Needs a native IPC bridge to Discord, which does not exist on Linux.
 
 Autostart
-  NOT IMPLEMENTED YET
-  winreg is empty, needs XDG autostart, a .desktop file in
-  ~/.config/autostart.
+  PORT-LEVEL WORKS
+  linux/tools/autostart.py --install writes an XDG .desktop to
+  ~/.config/autostart/crosshair-x.desktop (Exec=<repo>/run.sh); --remove,
+  --show, --dry-run; also in tui.py (AUTOSTART). Nothing is enabled silently.
+  Requires an XDG-autostart-aware session; bare tiling WMs need
+  `exec .../run.sh` in compositor config. The APPLICATION'S OWN autostart
+  toggle still cannot work: winreg shim is empty. Not a Steam/DRM change.
 
 Game detection
   NOT IMPLEMENTED YET
@@ -185,7 +189,8 @@ Active window
   wlr-foreign-toplevel or the XDG activation protocol.
 
 Autostart
-  ~/.config/autostart/crosshair-x.desktop with Exec=/path/to/run.sh.
+  ~/.config/autostart/crosshair-x.desktop with Exec=<repo>/run.sh
+  (linux/tools/autostart.py --install; see PORT-LEVEL WORKS above).
 
 Game name mapping
   out/main/GameDetection/known_games.json, exeNames field.

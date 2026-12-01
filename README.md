@@ -115,6 +115,10 @@ and a scriptable CLI (`python3 tui.py --cli <command>`, `python3 tui.py
 * LAUNCH - `run.sh`, or `steam-launch.sh` (`--from-steam`); detached, no
   hidden work.
 * CURSOR ADAPTER - `go build` the Go cursor adapter (optional).
+* AUTOSTART - XDG autostart at login via `linux/tools/autostart.py`
+  (`--install`/`--remove`/`--show`/`--dry-run`; explicit; nothing silent;
+  needs an XDG-autostart session; bare tiling WMs use compositor `exec`;
+  app's own autostart still can't work since `winreg` is empty; not Steam).
 * DOCTOR - read-only checks: python3/node/npm/git/go, your app.asar, built
   app, patch drift, Steam closed, existing shortcut, session; honest
   OK/MISS/unknown, no silent changes.
@@ -124,7 +128,7 @@ dependency; UTF-8 box-drawing with ASCII fallback). Style inspired by
 Charm Bubble Tea / Lip Gloss (rounded bordered panels, braille spinner,
 smooth `━` progress, key-hint footer, adaptive colors) and Textual
 (header/footer, scrollable panels, scrollbar); centered text; categorized
-menu (BUILD / CONVERT, STEAM, PATCHES, RUN, CURSOR, DIAGNOSTICS); a color
+menu (BUILD / CONVERT, STEAM, PATCHES, RUN, CURSOR, AUTOSTART, DIAGNOSTICS); a color
 scheme with `C_*` pairs (256-color when available); bordered centered modal
 confirm. Operations show a live progress bar inside a bordered panel:
 determinate where the total is known (install.sh 8 stages, patch count) and
