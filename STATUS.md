@@ -94,7 +94,22 @@ NOT IMPLEMENTED YET
 -------------------
 
 Steamworks
-  NOT IMPLEMENTED YET
+  PASSTHROUGH CABLE IMPLEMENTED; REAL BINDING NOT BUNDLED; NOT FAKING
+  @centerpoint-gaming/steamworks.js shim is no longer a pure no-op stub. It is
+  a transparent passthrough 'cable': it loads the REAL MIT napi-rs Linux
+  @centerpoint-gaming/steamworks.js (x86_64-unknown-linux-gnu) if provided
+  (./real or CROSSHAIR_X_STEAMWORKS_JS) + libsteam_api.so + running Steam +
+  appid 1366800 + ownership, then FORWARDS every call unchanged to real
+  Steamworks (userStats/setAchievement/storeStats, workshop/UGC, apps, friends,
+  overlay, input, store, restartAppIfNecessary, electronEnableSteamOverlay,
+  runCallbacks@30Hz), re-throwing errors, NOT inventing methods, NOT claiming
+  capability, NOT converting failure to success. It does NOT fake
+  achievements/stats/Workshop, does NOT bypass Steam DRM/licensing/Steamworks,
+  does NOT patch steam_api64.dll. Real binding NOT bundled; app-level
+  (app sets unlocker/incrementer; userStats/UGC wiring; appid; ownership;
+  achievement definitions in Steamworks) NOT verified; NOT faking. Building
+  helper linux/tools/steamworks_linux.sh. If real binding absent/init fails ->
+  inert object, honest, no success. CORRECTED earlier:
   @centerpoint-gaming/steamworks.js is currently replaced by a stub. CORRECTED:
   it is NOT a sourceless Windows-only binary. The shipped package v0.5.0 is
   MIT-licensed, built with napi-rs, ships JS + native .node, declares
