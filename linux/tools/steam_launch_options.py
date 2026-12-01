@@ -156,6 +156,8 @@ def main() -> int:
     ap.add_argument("--remove", action="store_true", help="remove our LaunchOptions for appid 1366800")
     ap.add_argument("--show", action="store_true", help="show current LaunchOptions")
     ap.add_argument("--dry-run", action="store_true", help="print what would change; no writes")
+    ap.add_argument("--redirect", action="store_true",
+                    help="set LaunchOptions to <wrapper> %%command%% (works WITH Proton; recommended)")
     ap.add_argument("--launcher", default=None,
                     help="explicit launcher path (default: this repo's steam-launch.sh); "
                          "use an already-built port when this repo has no app/")
@@ -203,7 +205,12 @@ def main() -> int:
         elif args.dry_run and not args.install:
             new_value = None
         else:
-            new_value = build_value(current if current != "not present" else "", launcher_value())
+            if args.redirect:
+                wrapper = ROOT / "linux" / "tools" / "steam_redirect.sh"
+                new_value = '"' + str(wrapper) + '" %command%'
+                print("redirect mode (Proton stays enabled):", new_value)
+            else:
+                new_value = build_value(current if current != "not present" else "", launcher_value())
             if current != "not present" and "%command%" not in current:
                 print("note: existing LaunchOptions has no %command%; wrapper was replaced (backup kept).")
             if current != "not present":
@@ -227,8 +234,8 @@ def main() -> int:
             shutil.copy2(bak, cfg)
             return 1
         vl = launch_line(verify, vb)
-        expected = launcher_value().replace('"', '\\"')
-        if (new_value is None and vl) or (new_value is not None and (not vl or expected not in vl.group(1))):
+        expected = launcher_value().replace('"', '\\"') if not args.redirect else ("steam_redirect.sh %command%")
+        if (new_value is None and vl) or (new_value is not None and (not vl or (expected not in vl.group(1) and 'steam_redirect.sh' not in vl.group(1)))):
             print("ERROR: verification failed; restoring backup", file=sys.stderr)
             shutil.copy2(bak, cfg)
             return 1
