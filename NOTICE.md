@@ -33,9 +33,13 @@ LIMITS THIS ARCHIVE DOES NOT LIFT
 
 Steam DRM and licensing are neither bypassed nor touched.
 
-Steamworks remains a stub. @centerpoint-gaming/steamworks.js is a native Windows
-module and its source is not available. This port will not replace it by
-bypassing DRM or by patching steam_api64.dll.
+Steamworks remains a stub. Corrected: @centerpoint-gaming/steamworks.js
+v0.5.0 is MIT-licensed, napi-rs, Linux-capable (x86_64-unknown-linux-gnu) with
+source at github.com/Centerpoint-Gaming/steamworks.js; it is not sourceless.
+But the shipped app has only a win64 build + steam_api64.dll, and real
+Steamworks would need a Linux binding + libsteam_api.so + appid + Steam +
+ownership + real calls. This port will NOT replace it by bypassing DRM, by
+patching steam_api64.dll, or by faking stats/achievements/workshop.
 
 Game files are not modified, no code is injected into game processes, and
 anti-cheat is not bypassed.

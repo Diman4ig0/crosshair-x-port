@@ -245,8 +245,14 @@ tested on live systems, and the table there says so explicitly.
 HONEST LIMITATIONS
 ------------------
 
-Steamworks does not work. steamworks.js is a native Windows module with no
-available source. Workshop, achievements and statistics are unavailable.
+Steamworks does not work yet. The original @centerpoint-gaming/steamworks.js
+is MIT-licensed, napi-rs, Linux-capable (x86_64-unknown-linux-gnu) with source
+at github.com/Centerpoint-Gaming/steamworks.js (it is NOT sourceless); the
+shipped Crosshair X contains only a win64 build + steam_api64.dll. Making it
+work on Linux would require a built Linux binding + libsteam_api.so + appid +
+Steam + ownership + real Steamworks calls - NOT a patch around it and NOT
+faking. Workshop, achievements and statistics are currently unavailable; the
+port stubs @centerpoint-gaming/steamworks.js. No DRM/licensing bypass.
 
 Game detection does not work. The application reads the Steam path from the
 Windows registry, and the games database holds Windows process names.

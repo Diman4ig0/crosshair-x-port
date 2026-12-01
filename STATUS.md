@@ -95,8 +95,18 @@ NOT IMPLEMENTED YET
 
 Steamworks
   NOT IMPLEMENTED YET
-  @centerpoint-gaming/steamworks.js is a native Windows module with no source.
-  Workshop, achievements, statistics.
+  @centerpoint-gaming/steamworks.js is currently replaced by a stub. CORRECTED:
+  it is NOT a sourceless Windows-only binary. The shipped package v0.5.0 is
+  MIT-licensed, built with napi-rs, ships JS + native .node, declares
+  x86_64-unknown-linux-gnu (requires dist/linux64/steamworksjs.linux-x64-gnu.node
+  on Linux), source at github.com/Centerpoint-Gaming/steamworks.js. The shipped
+  Crosshair X contains ONLY win64 steamworksjs.win32-x64-msvc.node +
+  steam_api64.dll; no Linux .node and no libsteam_api.so shipped. Implementing
+  Steamworks on Linux would need a built Linux binding + libsteam_api.so
+  (Steamworks SDK; not bypassing anything) + appid 1366800 + Steam + ownership
+  + real calls; NOT implemented and NOT faking. Workshop, achievements,
+  statistics. Policy: no bypassing DRM/licensing, no patching steam_api64.dll,
+  no faking stats/achievements.
 
 Discord Rich Presence
   NOT IMPLEMENTED YET
