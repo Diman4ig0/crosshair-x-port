@@ -68,10 +68,13 @@ Active game detection
   holds Windows names (cs2.exe, rustclient.exe), Linux needs a name mapping.
 
 Steam path
-  PARTIALLY WORKS
-  The application looks up Steam in the Windows registry via
-  winreg.get("SteamPath"). The value is empty, hence "Indexed 0 games". Needs to
-  read libraryfolders.vdf.
+  PORT-LEVEL WORKS; APP-LEVEL PARTIAL
+  Port-level discovery works and is used for easy installation:
+  linux/tools/steam_path.py finds Steam root + libraries (libraryfolders.vdf,
+  separate libraries) + the user's own Crosshair X + app.asar; install.sh uses
+  it; TUI uses it. App-level: the application itself looks up Steam in the
+  Windows registry via winreg.get("SteamPath"); the winreg shim returns empty,
+  hence "Indexed 0 games" inside the app. No piracy; reads only.
 
 Dragging the overlay
   PARTIALLY WORKS
@@ -109,8 +112,15 @@ Autostart
   toggle still cannot work: winreg shim is empty. Not a Steam/DRM change.
 
 Game detection
-  NOT IMPLEMENTED YET
-  Needs libraryfolders.vdf parsing plus a process name mapping.
+  PORT-LEVEL PARTIAL; APP-LEVEL NOT IMPLEMENTED YET
+  linux/tools/game_detect.py (read-only, best-effort): lists installed Steam
+  games (appmanifest_*.acf + libraryfolders.vdf), heuristic running-game
+  detection from /proc + steam_app_<appid>, best-effort active window
+  (hyprctl/swaymsg/niri/xdotool). App-level game detection still NOT wired:
+  wineventjs is a stub returning nothing and the games database holds Windows
+  names (cs2.exe, rustclient.exe); still needs a Linux process-name mapping +
+  a working Linux wineventjs (X11 _NET_ACTIVE_WINDOW / Wayland
+  wlr-foreign-toplevel / XDG activation) + DB mapping. No injection/anti-cheat.
 
 
 NOT POSSIBLE ON THIS DISPLAY SERVER
