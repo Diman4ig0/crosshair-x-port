@@ -30,6 +30,21 @@ niri
   PARTIALLY WORKS
   Config written from documentation, not tested.
 
+MangoWM (mango 0.18.6, Wayland tiling, dwl/mango)
+  TESTED - BASIC FUNCTIONALITY FULLY WORKS
+  Verified on the author's MangoWM machine. window_rule
+  is_overlay+is_floating+is_open_silent on title ^__CROSSHAIR_OVERLAY$;
+  XWayland --ozone-platform=x11; clicks pass through; basic Crosshair X works.
+  File mangowm/crosshair-x-overlay.conf. `mango -p` validates. See mangowm/.
+
+Setup for all popular workspaces / WMs
+  The one thing every compositor needs is the same: match window title
+  __CROSSHAIR_OVERLAY, FLOAT it, put it OVERLAY/above fullscreen, DON'T
+  FOCUS/TILE it, no border, on ALL workspaces, and click-through (app uses
+  XWayland). Syntax differs per WM. Only Hyprland (measured) + MangoWM
+  (tested basic) are verified; Sway/KDE/niri are from docs; GNOME needs a
+  Shell extension; pure-X11 WMs use X11 rules. Apply + verify on your session.
+
 GNOME / Mutter
   NOT POSSIBLE ON THIS DISPLAY SERVER
   Mutter gives an ordinary application no "above everything and every workspace"
