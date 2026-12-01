@@ -279,8 +279,7 @@ LICENCE AND DISTRIBUTION
 -------------------------
 
 Crosshair X itself is the property of CenterPoint Gaming. This archive contains
-only the changes, tools and documentation created for the port. Before
-publishing, make sure the Crosshair X licence terms allow it.
+only the changes, tools and documentation created for the port.
 
 The port-authored code in this repository is licensed under the GNU General
 Public License v3.0 or later (GPL-3.0-or-later; see LICENSE): you may freely

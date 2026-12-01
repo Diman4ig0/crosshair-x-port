@@ -39,22 +39,31 @@ if [[ $# -ge 1 ]]; then
 else
   ASAR=""
   CANDIDATES=()
-  for root in "$HOME/.local/share/Steam" "$HOME/.local/share/Steam/steamapps" \
-              "$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.steam/root/steamapps"; do
-    [[ -d "$root" ]] || continue
-    while IFS= read -r f; do CANDIDATES+=("$f"); done \
-      < <(find "$root" -maxdepth 6 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
-  done
-  # Separate Steam libraries are listed in libraryfolders.vdf.
-  for vdf in "$HOME/.steam/steam/libraryfolders.vdf" \
-             "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf"; do
-    [[ -f "$vdf" ]] || continue
-    while IFS= read -r lib; do
-      [[ -d "$lib" ]] || continue
+  # Preferred: shared, robust discovery incl. separate Steam libraries.
+  # (linux/tools/steam_path.py; read-only; no network.)
+  if [[ -x "$(command -v python3)" && -f "$HERE/linux/tools/steam_path.py" ]]; then
+    while IFS= read -r f; do
+      [[ -n "$f" && -f "$f" ]] && CANDIDATES+=("$f")
+    done < <(python3 "$HERE/linux/tools/steam_path.py" app-asar --quiet 2>/dev/null)
+  fi
+  # Fallback shell scanning (if python3/steam_path unavailable).
+  if [[ ${#CANDIDATES[@]:-0} -eq 0 ]]; then
+    for root in "$HOME/.local/share/Steam" "$HOME/.local/share/Steam/steamapps" \
+                "$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.steam/root/steamapps"; do
+      [[ -d "$root" ]] || continue
       while IFS= read -r f; do CANDIDATES+=("$f"); done \
-        < <(find "$lib" -maxdepth 6 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
-    done < <(grep -oE '"path"[[:space:]]*"[^"]+"' "$vdf" | sed -E 's/.*"path"[[:space:]]*"([^"]+)".*/\1/' | sed 's/\\\\/\//g')
-  done
+        < <(find "$root" -maxdepth 6 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
+    done
+    for vdf in "$HOME/.steam/steam/libraryfolders.vdf" \
+               "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf"; do
+      [[ -f "$vdf" ]] || continue
+      while IFS= read -r lib; do
+        [[ -d "$lib" ]] || continue
+        while IFS= read -r f; do CANDIDATES+=("$f"); done \
+          < <(find "$lib" -maxdepth 6 -path '*common/CrosshairX/resources/app.asar' 2>/dev/null)
+      done < <(grep -oE '"path"[[:space:]]*"[^"]+"' "$vdf" | sed -E 's/.*"path"[[:space:]]*"([^"]+)".*/\1/' | sed 's/\\\\/\//g')
+    done
+  fi
 
   for c in "${CANDIDATES[@]:-}"; do
     [[ -n "$c" && -f "$c" ]] && { ASAR="$c"; break; }
