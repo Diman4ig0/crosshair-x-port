@@ -166,6 +166,12 @@ The custom cursor feature in the application is inert on its own
   Works only with the companion tool in linux/cursor-adapter/ — see the custom
   cursors section in README.md.
 
+mousex work is paused
+  The separate mousex-adapter / mousex-* cursor effort is marked WORK PAUSED
+  in this port; linux/cursor-adapter is the supported custom-cursor path.
+  Conflict note retained: do not run mousex-adapter.service together with
+  linux/cursor-adapter (both write the cursor theme).
+
 A custom cursor replaces the pointer over the whole desktop
   By design, not a defect. The cursor belongs to the compositor, so the theme
   applies system-wide and cannot be scoped to the application's own windows.

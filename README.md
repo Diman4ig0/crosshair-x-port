@@ -225,6 +225,10 @@ how to verify cursor names with the built-in colour probe.
 One conflict to know about: if `mousex-adapter.service` is active it also writes
 the cursor theme, and the two will overwrite each other. Run one or the other.
 
+MouseX work is **paused**: mousex-adapter / mousex-* cursor tooling is not being
+developed further in this port right now; the port's own cursor adapter
+(linux/cursor-adapter) is the supported path. Nothing was removed.
+
 
 OVERLAY AND COMPOSITORS
 -----------------------
