@@ -5,13 +5,18 @@ The asar format (Electron/pacman):
 
     offset 0   uint32 LE = 4              size of the next field
     offset 4   uint32 LE = headerSize     total size of the header
-    offset 8   uint32 LE = 4
+    offset 8   uint32 LE = payloadSize    pickle payload (jsonSize + JSON)
     offset 12  uint32 LE = jsonSize       length of the JSON
     offset 16  bytes[jsonSize]            JSON tree of files
     offset 8 + headerSize                 start of the file data
 
 Why a custom one instead of `npx @electron/asar`: the goal is only to look inside
 the 113 MB bundle without unpacking it entirely and without pulling npm packages.
+
+Safety: paths from the header are untrusted. Extraction refuses absolute paths,
+`..` components and anything resolving outside the destination root; prefix
+matching is component-wise ("out" does not match "outliers"); entries marked as
+`unpacked` are reported, not silently ignored.
 
 Usage:
     asar_ls.py list <file.asar>                list all files
@@ -24,8 +29,34 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import struct
 import sys
+from pathlib import Path
+
+
+def matches_prefix(path: str, prefix: str) -> bool:
+    """Component-wise prefix match: "out" matches "out/x", not "outliers"."""
+    p = prefix.strip("/")
+    if not p:
+        return True
+    return path == p or path.startswith(p + "/")
+
+
+def safe_dest(dest_root: str | os.PathLike[str], relpath: str) -> Path:
+    """Resolve an asar entry under dest_root, refusing escapes."""
+    root = Path(dest_root).resolve()
+    if not relpath or os.path.isabs(relpath) or relpath.startswith("\\"):
+        raise ValueError(f"absolute or empty path: {relpath!r}")
+    parts = re.split(r"[/\\]", relpath)
+    if any(p == ".." for p in parts):
+        raise ValueError(f"parent component in path: {relpath!r}")
+    if re.match(r"^[A-Za-z]:", relpath):
+        raise ValueError(f"drive prefix in path: {relpath!r}")
+    dest = (root / relpath).resolve()
+    if not dest.is_relative_to(root):
+        raise ValueError(f"path escapes destination: {relpath!r}")
+    return dest
 
 
 class Asar:
@@ -35,10 +66,36 @@ class Asar:
             head = fh.read(16)
             if len(head) < 16:
                 raise ValueError("file too small to be an asar")
-            _pickle, self.header_size, _p2, self.json_size = struct.unpack("<IIII", head)
-            raw = fh.read(self.json_size)
-        self.header = json.loads(raw.decode("utf-8"))
-        self.data_offset = 8 + self.header_size
+            pickle_size, header_size, json_len_field, json_size = struct.unpack("<IIII", head)
+            # Pickle framing: [4][headerSize][payloadSize][jsonSize][json...].
+            # payloadSize covers the 4-byte jsonSize field plus the (4-byte
+            # aligned) JSON; headerSize covers that pickle plus its own 4-byte
+            # payload-size prefix. Validate all fields so a malformed header
+            # cannot make us read arbitrary bytes.
+            if pickle_size != 4:
+                raise ValueError(f"bad asar header magic: {pickle_size} (expected 4)")
+            if json_size <= 0:
+                raise ValueError(f"bad asar JSON size: {json_size}")
+            if not (4 + json_size <= json_len_field <= 4 + json_size + 3):
+                raise ValueError(
+                    f"bad asar pickle payload size {json_len_field} for {json_size} JSON bytes"
+                )
+            if header_size < 4 + json_len_field or json_size > header_size:
+                raise ValueError(
+                    f"bad asar header size {header_size} for {json_size} JSON bytes"
+                )
+            self.file_size = os.fstat(fh.fileno()).st_size
+            self.data_offset = 8 + header_size
+            if self.data_offset > self.file_size:
+                raise ValueError("asar header runs past the end of the file")
+            raw = fh.read(json_size)
+        try:
+            header = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, ValueError) as exc:
+            raise ValueError(f"invalid asar header JSON: {exc}") from exc
+        if not isinstance(header, dict) or not isinstance(header.get("files"), dict):
+            raise ValueError("asar header has no 'files' map")
+        self.header = header
         # keep the descriptor: contents are read later, on demand
         self.fh = open(path, "rb")
 
@@ -84,8 +141,13 @@ class Asar:
             raise FileNotFoundError(
                 f"{relpath} is marked as unpacked, it sits next to it in app.asar.unpacked/"
             )
-        offset = int(entry["offset"])
-        size = int(entry["size"])
+        try:
+            offset = int(entry["offset"])
+            size = int(entry["size"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"invalid asar entry {relpath!r}: {exc}") from exc
+        if offset < 0 or size < 0:
+            raise ValueError(f"negative offset/size in asar entry {relpath!r}")
         self.fh.seek(self.data_offset + offset)
         data = self.fh.read(size)
         if len(data) != size:
@@ -100,13 +162,25 @@ class Asar:
 
     def extract_prefix(self, prefix: str, dest_root: str) -> int:
         n = 0
+        skipped: list[str] = []
         for path, entry in self.entries():
-            if not path.startswith(prefix):
+            if not matches_prefix(path, prefix):
                 continue
-            if "files" in entry or entry.get("unpacked"):
+            if "files" in entry:
                 continue
-            self.extract(path, os.path.join(dest_root, path))
+            if entry.get("unpacked"):
+                skipped.append(path)
+                continue
+            dest = safe_dest(dest_root, path)
+            self.extract(path, str(dest))
             n += 1
+        if skipped:
+            print(
+                f"WARNING: skipped {len(skipped)} 'unpacked' entry/entries "
+                f"(e.g. {skipped[0]}); those files live next to the asar in "
+                "app.asar.unpacked/ and are not in this archive",
+                file=sys.stderr,
+            )
         return n
 
 
@@ -140,9 +214,12 @@ def main(argv: list[str]) -> int:
     count = 0
     total = 0
     for path, entry in a.entries():
-        if prefix and not path.startswith(prefix):
+        if not matches_prefix(path, prefix):
             continue
-        size = entry.get("size", 0)
+        try:
+            size = int(entry.get("size", 0))
+        except (TypeError, ValueError):
+            size = 0
         total += size
         count += 1
         flags = " [unpacked]" if entry.get("unpacked") else ""
