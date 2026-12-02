@@ -136,6 +136,29 @@ Autostart
   `exec .../run.sh` in compositor config. The APPLICATION'S OWN autostart
   toggle still cannot work: winreg shim is empty. Not a Steam/DRM change.
 
+Steamworks (read-only verified on a real session; NOT faking; NOT DRM bypass)
+  VERIFIED: real Linux binding steamworksjs.linux-x64-gnu.node (ceifa 0.4.0) +
+  libsteam_api.so + logged-in Steam + appid 1366800 + ownership ->
+  sw.init(1366800) INIT OK; apps.isSubscribedApp(1366800)=true;
+  apps.isAppInstalled(1366800)=true; apps.appInstallDir(1366800)=<install dir>;
+  utils.getAppId()=1366800; achievement.names() returns 17 Steam achievements
+  (ACH_FIRST_CROSSHAIR, ACH_APPLY_*, ACH_DOWNLOADS_*, ...);
+  Steam API loaded steamclient.so; Steam ID 76561199057355889.
+  REQUIRED API confirmed by linux/tools/steamworks_introspect.js:
+  achievement activate/isActivated/clear/names; stats getInt/setInt/store/
+  resetAll; apps isSubscribedApp/isAppInstalled/appInstallDir; workshop
+  subscribe/unsubscribe/state/installInfo/downloadInfo/download/getItems/
+  getAllItems/getUserItems/deleteItem; overlay activateToWebPage;
+  callback.SteamCallback; internalInit/runCallbacks@30Hz/restartAppIfNecessary.
+  App-level calls found in app bundles: client.achievement.activate(...)+
+  stats.store(); setAchievementUnlocker->SteamAchievements->client...;
+  client.stats.setInt/getInt; client.workshop.*; client.apps.*;
+  overlay.activateToWebPage.
+  NOT verified: pressing Play through the PORT triggers app-level setAchievement
+  + store end-to-end; NOT tested writing any achievement (no faking; no changes
+  made); NOT verified v0.5.0 scoped package binding == this v0.4.0 base build.
+  No DRM/licensing bypass; no faking; only real calls to real Steam.
+
 Game detection
   PORT-LEVEL PARTIAL; APP-LEVEL NOT IMPLEMENTED YET
   linux/tools/game_detect.py (read-only, best-effort): lists installed Steam
