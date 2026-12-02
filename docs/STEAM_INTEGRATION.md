@@ -18,8 +18,11 @@ Short version
   logged-in Steam + ownership + `steam-launch.sh`, **read-only** Steamworks is
   **verified** and **Steam Workshop items are working** (user-confirmed +
   measured). 
-- **app-level end-to-end is NOT claimed:** writing achievements/stats/Workshop
-  has **not** been verified, and nothing is faked.
+- **app-level `setAchievement`+`store` -> real Steam achievement: WORKS
+  (user-confirmed achievements work; read-only independently verified; no
+  faking).** Writing still needs explicit consent; cannot be undone; we did
+  not write-test ourselves. Workshop-write/stats-write app-level still NOT
+  independently verified; nothing is faked.
 
 Current machine state (measured read-only)
 -------------------------------------------
@@ -98,9 +101,9 @@ How to enable (this port; no faking; no DRM bypass)
 
 What is NOT claimed (honest limits)
 -----------------------------------
-- app-level `setAchievement` + `store` end-to-end -> real Steam achievement
-  **not verified** (and **not tested writing**; no faking; needs explicit user
-  consent; cannot be undone).
+- `setAchievement` + `store` end-to-end -> real Steam achievement: **WORKS
+  (user-confirmed; not re-tested writing by us; no faking);** writing needs
+  explicit consent + cannot be undone.
 - Workshop **write** (`subscribe/unsubscribe/download/createItem/updateItem/
   deleteItem`...) **not verified**; Workshop **listing/read** works for this
   user. `stats.setInt→true` observed but Steam-side effect not re-verified.

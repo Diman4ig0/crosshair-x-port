@@ -68,4 +68,5 @@ PORT VERSION
 ------------
 **Stable alpha v0.5** (VERSION). Port-authored code GPL-3.0-or-later.
 Steam integration current-machine status: docs/STEAM_INTEGRATION.md.
-No DRM/licensing bypass; no faking; real Steamworks NOT bundled; app-level NOT verified.
+No DRM/licensing bypass; no faking; real Steamworks NOT bundled; app-level `setAchievement`+`store`->real achievement WORKS (user-confirmed); no faking; not re-tested writing by us.
+Discord Rich Presence PARTIALLY WORKS (Linux Discord IPC; not full Game SDK; no faking).

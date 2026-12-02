@@ -398,7 +398,7 @@ inactive.
 | # | Пункт | Сейчас | После TODO (честно) |
 |---|-------|--------|---------------------|
 | 2 | Steamworks app-level | read-only verified + Workshop user-confirmed; real NOT bundled | app-level end-to-end **только если доказано + разрешена запись**, иначе оставить NOT VERIFIED |
-| 1 | Discord Rich Presence | stub | real Linux Discord IPC за `discordjs`, inert без Discord |
+| 1 | Discord Rich Presence | stub → real Linux Discord IPC shim | basic presence через `discord-ipc-N`; NOT full Game SDK; inert без Discord; no faking |
 | 3 | Game detection app-level | stub + port-level `game_detect.py` | real `wineventjs` + Linux name-map + Steam path; app-level |
 | 4 | Autostart app-level | port-level WORKS; app-level no | app→XDG `autostart.py`, явно, не молча |
 | 5 | Overlay/compositor | Hyprland+MangoWM verified | тесты каждый WM + README-таблица + red WARNING `tui_min`, без правки WM-конфига |

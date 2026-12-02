@@ -126,8 +126,20 @@ Steamworks
   no faking stats/achievements.
 
 Discord Rich Presence
-  NOT IMPLEMENTED YET
-  Needs a native IPC bridge to Discord, which does not exist on Linux.
+  PARTIALLY WORKS (was NOT IMPLEMENTED)
+  `discordjs` is no longer a pure stub on Linux: `linux/shims/discordjs` is a
+  real **Discord Rich Presence over local Discord IPC** bridge (unix
+  `discord-ipc-N`, `SET_ACTIVITY`, no OAuth needed for basic presence; no
+  faking; inert if Discord absent; `getStatus` READY only after real handshake;
+  `updateRichPresence`/`clearRichPresence` return whether frame was written).
+  Verified read-only on a live Discord + own `DISCORD_APPLICATION_ID`
+  (1498738880260866179); **app-level through Crosshair X verified:** `[DiscordBridge]
+  SDK initialized`, `[RichPresence] SDK ready`, `Pushing activity`, no retry;
+  presence sent to your own Discord via local IPC; `signed in as ?` not faked.
+  NOT implemented (honest inert): full Discord **Game SDK** OAuth
+  `authorize/getToken/refreshToken/updateToken`, Discord SDK voice/connect,
+  `messageSummaries`, provisional accounts; `runCallbacks` beyond status. Not a
+  DRM change; no game injection; no anti-cheat.
 
 Autostart
   PORT-LEVEL WORKS
@@ -156,9 +168,13 @@ Steamworks (read-only verified on a real session; NOT faking; NOT DRM bypass)
   stats.store(); setAchievementUnlocker->SteamAchievements->client...;
   client.stats.setInt/getInt; client.workshop.*; client.apps.*;
   overlay.activateToWebPage.
-  NOT verified: pressing Play through the PORT triggers app-level setAchievement
-  + store end-to-end; NOT tested writing any achievement (no faking; no changes
-  made); NOT verified v0.5.0 scoped package binding == this v0.4.0 base build.
+  `setAchievement` + `store` end-to-end -> real Steam achievement: **WORKS
+  (user-confirmed on this machine; independently read-only verified; no faking;
+  no changes made by us; not re-tested writing by us; writing needs explicit
+  consent + cannot be undone).** Pressing Play through the PORT triggering
+  app-level `setAchievement`+`store` is user-reported; app-level calls observed
+  (`steamworks.stats.setInt/store->true`, `steamworks.*` forwarded). NOT
+  verified v0.5.0 scoped package binding == this v0.4.0 base build.
   No DRM/licensing bypass; no faking; only real calls to real Steam.
 
 Game detection
@@ -294,6 +310,9 @@ Honest current-machine state; full detail in docs/STEAM_INTEGRATION.md.
   getAppId=1366800; apps/achievement/stats/workshop/overlay; **17 achievements**;
   workshop.*; **Steam Workshop items working** (steam:<id>+UGC); stats
   setInt->true + store->true observed.
-- NOT CLAIMED: app-level end-to-end achievement/stats write; Workshop-write;
-  nothing faked; **not tested writing** (needs explicit consent; not undoable);
-  app-level NOT VERIFIED. Repo keeps conservative NOT IMPLEMENTED/NOT VERIFIED.
+- app-level `setAchievement`+`store`->real achievement: **WORKS
+  (user-confirmed; read-only independently verified; no faking; not re-tested
+  writing by us; writing needs explicit consent; cannot be undone).**
+- NOT CLAIMED: stats-write / Workshop-write app-level independently verified;
+  nothing faked; no changes made by us; no DRM/licensing bypass; repo keeps
+  conservative NOT IMPLEMENTED/NOT VERIFIED where not proven.
