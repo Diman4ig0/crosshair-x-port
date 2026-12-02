@@ -81,7 +81,9 @@ echo "  install directory: $GAME_DIR"
 
 # 2. Unpack
 say "Unpacking app.asar into app/"
-rm -rf "$APP/out" "$APP/config" "$APP/community-backup"
+# NOTE: resources/ is regenerated below too; removing it here prevents the
+# re-install bug where cp -r nests resources/resources/ and keeps a stale icon.
+rm -rf "$APP/out" "$APP/config" "$APP/community-backup" "$APP/resources"
 mkdir -p "$APP"
 
 # Extract more than just out/. The main process bundle does

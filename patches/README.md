@@ -14,10 +14,13 @@ Rules
    Application logic is not rewritten.
 2. A reason is mandatory. A patch without a reason field is not a patch, it is
    an edit by eye.
-3. Idempotency. Re-applying must not break the bundle: the script checks whether
-   a patch is already applied.
-4. Verify after each patch. A patch after which the application does not start
-   gets reverted.
+3. Idempotency + transaction. Re-applying must not break the bundle: old/new
+   anchor counts are checked per patch. ALL patches are staged in memory first;
+   if any anchor is missing/ambiguous/both, nothing is written. Writes are
+   atomic (temp + fsync + os.replace) and backups are keyed by relative path.
+4. Verify after applying. A patch after which the application does not start
+   gets reverted (`apply.py --revert` restores backups). `.applied.json` records
+   applied ids and bundle hashes (not a per-patch state machine).
 5. An honest label. If a feature does not work after the patch the way it does
    on Windows, that goes in the status field — WORKS / PARTIALLY WORKS /
    NOT POSSIBLE ON THIS DISPLAY SERVER / NOT IMPLEMENTED YET. A patch must not
@@ -29,4 +32,4 @@ How to apply
     python3 patches/apply.py            # apply
     python3 patches/apply.py --revert   # revert all applied patches
 
-State is kept in patches/.applied.json.
+`.applied.json` records ids + bundle hashes; backups live in patches/backup/.
