@@ -48,7 +48,7 @@ else
     done < <(python3 "$HERE/linux/tools/steam_path.py" app-asar --quiet 2>/dev/null)
   fi
   # Fallback shell scanning (if python3/steam_path unavailable).
-  if [[ ${#CANDIDATES[@]:-0} -eq 0 ]]; then
+  if [[ ${#CANDIDATES[@]} -eq 0 ]]; then
     for root in "$HOME/.local/share/Steam" "$HOME/.local/share/Steam/steamapps" \
                 "$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.steam/root/steamapps"; do
       [[ -d "$root" ]] || continue

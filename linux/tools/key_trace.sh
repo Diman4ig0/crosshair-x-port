@@ -78,6 +78,7 @@ fi
 
 sleep "$SECONDS_DURATION"
 cleanup
+sleep 0.5  # let children flush before summarizing
 
 # ---- summary ----
 {
@@ -85,8 +86,8 @@ cleanup
   echo "raw key events: $(grep -cE 'RawKey(Press|Release)' "$OUT" 2>/dev/null || echo 0)"
   echo "regular key events: $(grep -cE 'EVENT type 2 \(KeyPress\)|EVENT type 3 \(KeyRelease\)' "$OUT" 2>/dev/null || echo 0)"
   echo "kernel keyboard key events: $(grep -c 'KEYBOARD_KEY' "$OUT" 2>/dev/null || echo 0)"
-  echo "--- distinct target windows (child/event on key events) ---"
-  grep -E 'RawKey(Press|Release)|EVENT type [23]' "$OUT" 2>/dev/null | grep -oE 'child 0x[0-9a-f]+|event 0x[0-9a-f]+' | sort -u || echo none
+  echo "--- distinct target windows (from 'windows:' lines on key events) ---"
+  grep -A8 -E 'RawKey(Press|Release)|EVENT type [23]' "$OUT" 2>/dev/null | grep 'windows:' | sed 's/^[[:space:]]*//' | sort -u || echo none
   echo "--- note: native Wayland apps (kitty/opencode) are not XWayland clients; kernel [libinput] is authoritative for key press, X11 layer for delivery to XWayland; MangoWM not visible here."
 } | tee -a "$OUT"
 
