@@ -1,7 +1,7 @@
-CROSSHAIR X 15.5.6 — LINUX PORT
+CROSSHAIR X — LINUX PORT
 ==============================
 
-A port of Crosshair X 15.5.6 to Linux. Its purpose is to show which parts of the
+A port of Crosshair X to Linux. Its purpose is to show which parts of the
 application are actually tied to Windows, and how few of them there are.
 
 Verified live: the application launches and shows its original interface. The
@@ -17,20 +17,20 @@ in it.
 Included:
   - bundle patches, each with a rationale
   - stubs for the Windows modules
-  - an installer that unpacks the asar from the user's own Steam copy
+  - an installer that unpacks app.asar from the installed Steam copy
   - compositor configurations
   - tools and documentation
 
 Not included:
-  - the unpacked out/ directory (50 MB of your code)
+  - the unpacked out/ directory (application code)
   - node_modules/
   - screenshots or binary files from the application
   - DRM, Steamworks, Steam licensing
   - anything that circumvents Steam restrictions
 
-The reason is simple: there is no need to forward your own code into other
+The reason is simple: there is no need to forward anyone's code into other
 repositories, and a delta is enough to accept a port. The installer builds the
-port from the copy the user already has in Steam.
+port from the copy already in Steam.
 
 
 QUICK START
@@ -83,7 +83,7 @@ LAYOUT
     compositor/
       README.md                   compositor support, what is verified and what is not
     docs/
-      PORT_ANALYSIS.md            analysis of v15.5.6 and the Windows binding points
+      PORT_ANALYSIS.md            analysis of the source and Windows binding points
       SECURITY.md                 security review of the port and of the original
 
 
@@ -100,11 +100,11 @@ TUI (3 options only)
 
 Flow the port is designed for: clone repo -> run `python3 tui_min.py` ->
 choose ONE of the three -> **restart Steam** -> press **Play on the ORIGINAL
-Crosshair X (appid 1366800)** in your library. No separate `Crosshair X
+Crosshair X (appid 1366800)** in the Steam library. No separate `Crosshair X
 (Linux)` shortcut is needed.
 
 1. **Install** - checks python3/node/npm/bash; refuses if Steam is running;
-   `./install.sh` builds `app/` from YOUR purchased Steam Crosshair X (no
+   `./install.sh` builds `app/` from a purchased Steam Crosshair X (no
    bundled code, no DRM/licensing change); writes `app/steam_appid.txt`
    (1366800); then wires Steam's Launch Options for appid 1366800 with
    `linux/tools/steam_launch_options.py --redirect`: Launch Options become
@@ -118,8 +118,8 @@ Crosshair X (appid 1366800)** in your library. No separate `Crosshair X
    --check` (honest drift/missing). Restart Steam, press original Play.
 3. **Uninstall** - removes ONLY port artifacts (`app/`, `steam_appid.txt`,
    `__pycache__`, XDG autostart, non-Steam `Crosshair X (Linux)`, and our
-   LaunchOptions for appid 1366800 if Steam is closed). Does NOT delete your
-   original Crosshair X, Steam, user data, or this repo; not a DRM change.
+   LaunchOptions for appid 1366800 if Steam is closed). Does NOT delete
+   the original Crosshair X, Steam, or user data, or this repo; not a DRM change.
 
 Steam Playtime: pressing Play on appid 1366800 (with our launch options)
 counts under the original Crosshair X; a separate non-Steam shortcut wouldn't
@@ -185,7 +185,7 @@ Details and the API surface are in linux/shims/_base/index.js.
 CUSTOM CURSORS
 --------------
 
-The application can replace the system cursor with your own image. On Windows it
+The application can replace the system cursor with a custom image. On Windows it
 does that through `SetSystemCursor`, which needs FFI. Without FFI the feature is
 inert: the file is written and nothing happens.
 
@@ -289,13 +289,12 @@ Crosshair X itself is the property of CenterPoint Gaming. This archive contains
 only the changes, tools and documentation created for the port.
 
 The port-authored code in this repository is licensed under the GNU General
-Public License v3.0 or later (GPL-3.0-or-later; see LICENSE): you may freely
+Public License v3.0 or later (GPL-3.0-or-later; see LICENSE): freedom to
 use, copy, modify, merge, publish, distribute and sell it, keeping notices,
 providing corresponding source to recipients, licensing combined works under
-the GPL, and adding no further restrictions; it is provided "as is" without
-warranty. This does not grant any rights in Crosshair X itself, which remains
-subject to its own licence; you need your own copy of Crosshair X (Steam) and
-must comply with its terms. The author offers CenterPoint Gaming separate
+the GPL, and adding no further restrictions; provided "as is" without warranty. This does not grant any rights in Crosshair X itself, which remains
+subject to its own licence; a copy of Crosshair X (Steam)
+is required and its terms apply. The author offers CenterPoint Gaming separate
 permission to incorporate this port into the official Crosshair X, including
 the proprietary Steam release; see LICENSE and
 CENTERPOINT-GAMING-LICENSE.md. In case CenterPoint Gaming decides to take
