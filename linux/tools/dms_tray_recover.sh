@@ -50,14 +50,8 @@ main() {
     # emulate RIGHT-CLICK on the tray icon == open its context menu
     dms ipc call tray menu "$id" >/dev/null 2>&1 || true
   fi
-
-  # Our `tray menu` emulation may not restore keyboard on all DMS builds.
-  # User's proven fix is `dms restart`. Make it default-on for this workaround
-  # (opt out with CX_DMS_RESTART=0). NOT patching DMS; symptom treatment.
-  if [ "${CX_DMS_RESTART:-1}" != "0" ]; then
-    sleep 0.3
-    dms restart >/dev/null 2>&1 || true
-  fi
+  # `dms restart` removed: user reported it interferes; keep only the RMB
+  # emulation (`dms ipc call tray menu`). NOT patching DMS; symptom treatment.
 }
 
 main "$@"
