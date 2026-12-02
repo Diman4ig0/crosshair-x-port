@@ -318,7 +318,11 @@ function build(moduleName, api) {
       return child;
     },
     has(t, prop) {
-      return prop in t || typeof prop === "string";
+      // Truthful `in`: declared keys are on the target, unknown keys are added
+      // to it by the get trap below. Never claim an untouched property exists:
+      // capability checks like `"foo" in stub` must not all return true.
+      // for...in still copies the target's enumerable keys for Vite interop.
+      return Reflect.has(t, prop);
     },
   });
 }
