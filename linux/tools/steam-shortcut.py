@@ -19,6 +19,7 @@ Usage:
     python3 linux/tools/steam-shortcut.py --show
     python3 linux/tools/steam-shortcut.py --add
     python3 linux/tools/steam-shortcut.py --remove "Crosshair X (Linux)"
+    python3 linux/tools/steam-shortcut.py --show --profile ~/.local/share/Steam/userdata/123/config
 """
 
 from __future__ import annotations
@@ -27,7 +28,6 @@ import argparse
 import os
 import pathlib
 import shutil
-import os
 import struct
 import subprocess
 import sys
@@ -135,17 +135,76 @@ def steam_pid() -> int | None:
         return None
 
 
-def shortcuts_path() -> pathlib.Path:
+def steam_root_candidates() -> list[pathlib.Path]:
+    """Discovery roots, aligned with linux/tools/steam_path.py.
+
+    Covers XDG_DATA_HOME, the classic ~/.local/share/Steam, the ~/.steam
+    symlink farm, STEAM_DIR and Flatpak. Roots are de-duplicated by resolved
+    path because ~/.steam/steam, ~/.local/share/Steam and the Flatpak paths
+    often point at the same Steam installation.
+    """
     home = pathlib.Path(os.path.expanduser("~"))
-    root = home / ".local/share/Steam"
-    if not root.is_dir():
-        sys.exit(f"Error: Steam directory not found: {root}")
-    users = sorted((root / "userdata").glob("*/config"))
-    if not users:
-        sys.exit("Error: no userdata/*/config found")
-    # Take the most recently modified one, which is usually the active account.
-    best = max(users, key=lambda p: p.stat().st_mtime)
-    return best / "shortcuts.vdf"
+    xdg = pathlib.Path(os.environ.get("XDG_DATA_HOME", home / ".local/share"))
+    cands: list[pathlib.Path] = []
+    env = os.environ.get("STEAM_DIR")
+    if env:
+        cands.append(pathlib.Path(env).expanduser())
+    cands += [
+        xdg / "Steam",
+        home / ".local/share/Steam",
+        home / ".steam/root",
+        home / ".steam/steam",
+        home / ".steam",
+        home / ".var/app/com.valvesoftware.Steam/data/Steam",
+        home / ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    ]
+    seen: set[str] = set()
+    out: list[pathlib.Path] = []
+    for c in cands:
+        try:
+            key = str(c.resolve())
+        except OSError:
+            key = str(c)
+        if key not in seen:
+            seen.add(key)
+            out.append(c)
+    return out
+
+
+def profile_dirs() -> list[pathlib.Path]:
+    """All userdata/<id>/config dirs under the discovery roots."""
+    out: list[pathlib.Path] = []
+    seen: set[str] = set()
+    for root in steam_root_candidates():
+        for cfg in sorted((root / "userdata").glob("*/config")):
+            if not cfg.is_dir():
+                continue
+            key = str(cfg.resolve())
+            if key not in seen:
+                seen.add(key)
+                out.append(cfg)
+    return out
+
+
+def shortcuts_path(profile: pathlib.Path | None = None) -> pathlib.Path:
+    """Locate shortcuts.vdf. Never guess when several profiles are available."""
+    if profile is not None:
+        p = pathlib.Path(profile).expanduser()
+        if not p.is_dir():
+            sys.exit(f"Error: Steam profile directory not found: {p}")
+        return p / "shortcuts.vdf"
+    dirs = profile_dirs()
+    if not dirs:
+        roots = ", ".join(str(r) for r in steam_root_candidates())
+        sys.exit(f"Error: no Steam userdata/*/config found. Looked under: {roots}")
+    if len(dirs) > 1:
+        listed = "\n".join(f"  - {d}" for d in dirs)
+        sys.exit(
+            "Error: multiple Steam profiles found; refusing to guess which one "
+            "is active:\n" + listed + "\n"
+            "Re-run with --profile <that userdata/<id>/config directory>."
+        )
+    return dirs[0] / "shortcuts.vdf"
 
 
 def build_entry(app_name: str, exe: str, start_dir: str, app_id: int, icon: str) -> tuple:
@@ -179,9 +238,11 @@ def main() -> int:
     ap.add_argument("--rename", nargs=2, metavar=("OLD", "NEW"),
                     help="rename a shortcut")
     ap.add_argument("--show", action="store_true", help="list existing shortcuts")
+    ap.add_argument("--profile", metavar="DIR", default=None,
+                    help="userdata/<id>/config to use when several profiles exist")
     args = ap.parse_args()
 
-    path = shortcuts_path()
+    path = shortcuts_path(pathlib.Path(args.profile) if args.profile else None)
     if not path.is_file():
         print(f"File not found: {path}\nMost likely there are no shortcuts yet, "
               f"Steam creates the file after the first one is added through the UI.")
