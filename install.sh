@@ -3,12 +3,13 @@
 #
 # What it does:
 #   1. finds app.asar in the Steam library;
-#   2. unpacks it into ./app/ (about 50 MB of application source);
+#   2. unpacks it into ./app.build.new (about 50 MB of application source);
 #   3. copies resources/ next to the unpacked code;
-#   4. writes app/package.json without the Windows dependencies;
+#   4. writes package.json without the Windows dependencies;
 #   5. installs the npm dependencies, including the Windows module stubs;
-#   6. applies the bundle patches;
-#   7. extracts the tray icon from .ico to .png.
+#   6. extracts the tray icon from .ico to .png;
+#   7. verifies the staged tree, swaps it into ./app/ and keeps the old build
+#      as a rollback until the new one (including patches) is ready.
 #
 # What it does NOT do, and why:
 #   It does not touch Steam files. The original Windows build is needed as the
@@ -80,18 +81,23 @@ GAME_DIR="$(cd "$(dirname "$ASAR")/.." && pwd)"
 echo "  install directory: $GAME_DIR"
 
 # 2. Unpack
-say "Unpacking app.asar into app/"
-# NOTE: resources/ is regenerated below too; removing it here prevents the
-# re-install bug where cp -r nests resources/resources/ and keeps a stale icon.
-rm -rf "$APP/out" "$APP/config" "$APP/community-backup" "$APP/resources"
-mkdir -p "$APP"
+# Build in a staging tree first. A failed extraction, npm install or icon step
+# must never delete a previously working app/. The old app is moved aside only
+# after the staged tree is complete and verified, and is restored on failure.
+say "Unpacking app.asar into a staging build"
+STAGE="$APP.build.new"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+ROLLBACK="$APP.old-$STAMP"
+trap 'rm -rf -- "$STAGE"' EXIT
+rm -rf -- "$STAGE"
+mkdir -p "$STAGE"
 
 # Extract more than just out/. The main process bundle does
 # require("../../config/environmentVariables/envVars.json"), so it expects
 # app/config/... — without it the application crashes on load, before any window
 # is created. The crosshair presets live in community-backup/ and are needed too.
 for part in out config community-backup; do
-  python3 "$ASAR_LS" extract "$ASAR" "$part" "$APP" 2>&1 | sed 's/^/  /'
+  python3 "$ASAR_LS" extract "$ASAR" "$part" "$STAGE" 2>&1 | sed 's/^/  /'
 done
 
 # dllsForJavascriptError/ is skipped on purpose: those are Windows DLLs used for
@@ -107,20 +113,20 @@ say "Copying resources/"
 # inner directory has to be copied, not the one with the asar in it. Otherwise
 # the splash and the tray icon silently do not appear.
 if [[ -d "$(dirname "$ASAR")/resources" ]]; then
-  cp -r "$(dirname "$ASAR")/resources" "$APP/resources"
+  cp -r "$(dirname "$ASAR")/resources" "$STAGE/resources"
   echo "  from $(dirname "$ASAR")/resources"
 elif [[ -d "$GAME_DIR/resources" ]]; then
-  cp -r "$GAME_DIR/resources" "$APP/resources"
+  cp -r "$GAME_DIR/resources" "$STAGE/resources"
   echo "  from $GAME_DIR/resources (no inner directory)"
 else
   die "resources directory not found, expected $(dirname "$ASAR")/resources"
 fi
-echo "  $(du -sh "$APP/resources" | cut -f1)"
-[[ -f "$APP/resources/logo.ico" ]] || echo "  WARNING: logo.ico not found, the tray icon will be empty"
+echo "  $(du -sh "$STAGE/resources" | cut -f1)"
+[[ -f "$STAGE/resources/logo.ico" ]] || echo "  WARNING: logo.ico not found, the tray icon will be empty"
 
 # 4. package.json
 say "Writing package.json (without Windows dependencies)"
-cat > "$APP/package.json" <<'JSON'
+cat > "$STAGE/package.json" <<'JSON'
 {
   "name": "crosshair-x",
   "productName": "Crosshair X",
@@ -172,7 +178,7 @@ JSON
 # 5. Dependencies
 say "Installing dependencies (node and npm required)"
 command -v npm >/dev/null || die "npm not found. Install Node.js 18+ and retry."
-cd "$APP"
+cd "$STAGE"
 # Electron is large, so warn in advance rather than let it look like a hang.
 npm install --no-audit --no-fund
 
@@ -183,18 +189,59 @@ if [[ ! -x node_modules/electron/dist/electron ]]; then
   (cd node_modules/electron && node install.js)
 fi
 
-# 6. Bundle patches
-say "Applying bundle patches"
-cd "$HERE"
-python3 patches/apply.py
-
-# 7. Tray icon
+# 6. Tray icon (still in the staging tree)
 say "Preparing the tray icon"
-if [[ -f "$APP/resources/logo.ico" ]]; then
-  python3 linux/tools/ico2png.py "$APP/resources/logo.ico"
+if [[ -f "$STAGE/resources/logo.ico" ]]; then
+  python3 "$HERE/linux/tools/ico2png.py" "$STAGE/resources/logo.ico"
 else
   echo "  logo.ico not found, skipping the icon patch"
 fi
+
+# Verify the staged build before touching app/. Anything missing here means the
+# extraction or install failed, and the previous working app must be preserved.
+for required in out/main/index.js config community-backup resources package.json node_modules; do
+  [[ -e "$STAGE/$required" ]] || die "staged build is missing $required; previous app/ was left untouched"
+done
+
+# 7. Swap into place. app/ is moved aside as a rollback, never deleted up front.
+cd "$HERE"
+say "Swapping staged build into app/"
+had_old=0
+if [[ -e "$APP" ]]; then
+  had_old=1
+  mv -- "$APP" "$ROLLBACK" || die "could not move the old app/ aside; nothing was replaced"
+fi
+if ! mv -- "$STAGE" "$APP"; then
+  if [[ -e "$ROLLBACK" ]]; then
+    mv -- "$ROLLBACK" "$APP"
+  fi
+  die "could not swap the staged build in; previous app/ was restored"
+fi
+
+# 8. Bundle patches. patches/apply.py writes into the final app path, so it runs
+# after the swap with an automatic rollback if it refuses the bundle. This keeps
+# its state/backup files in the repository's patches/ directory as before.
+say "Applying bundle patches"
+if ! python3 patches/apply.py; then
+  if [[ $had_old -eq 1 ]]; then
+    rm -rf -- "$APP"
+    mv -- "$ROLLBACK" "$APP"
+    die "patch application failed; previous app/ restored from $ROLLBACK"
+  fi
+  rm -rf -- "$APP"
+  die "patch application failed on a fresh build; remove $APP and retry"
+fi
+
+if [[ $had_old -eq 1 ]]; then
+  # Keep the most recent rollback; older ones were created by earlier installs.
+  for old in "$APP.old-"*; do
+    if [[ -e "$old" && "$old" != "$ROLLBACK" ]]; then
+      rm -rf -- "$old"
+    fi
+  done
+  echo "  previous build kept as rollback: $ROLLBACK"
+fi
+trap - EXIT
 
 say "Done"
 cat <<EOF
