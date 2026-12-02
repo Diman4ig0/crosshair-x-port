@@ -243,6 +243,16 @@ if [[ $had_old -eq 1 ]]; then
 fi
 trap - EXIT
 
+# MangoWM + DMS keyboard-state symptom: appended runtime hook in steam-launch.sh
+# emulates RMB on a tray icon after launch (`dms ipc call tray menu`). Detect now.
+if command -v dms >/dev/null 2>&1 \
+   && { pgrep -x mango >/dev/null 2>&1 || pgrep -x dms >/dev/null 2>&1 \
+        || case "${XDG_CURRENT_DESKTOP:-}${XDG_SESSION_DESKTOP:-}" in *mango*|*Mango*) true;; *) false;; esac; }; then
+  say "MangoWM + DMS detected"
+  echo "  keyboard-state workaround enabled: steam-launch.sh calls linux/tools/dms_tray_recover.sh"
+  echo "  (emulates RMB on a tray icon via 'dms ipc call tray menu'; no-op if DMS absent)"
+fi
+
 say "Done"
 cat <<EOF
 

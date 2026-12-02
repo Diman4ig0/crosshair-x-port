@@ -94,4 +94,12 @@ if [[ -n "${LD_PRELOAD:-}" ]]; then
 fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# SYMPTOM WORKAROUND for MangoWM + DMS keyboard-state bug: after Crosshair X
+# registers its tray icon, emulate RMB on it (`dms ipc call tray menu`). No-op
+# unless dms + MangoWM detected; harmless otherwise. Does NOT patch Crosshair X.
+if [[ -x "$HERE/linux/tools/dms_tray_recover.sh" ]]; then
+  ( "$HERE/linux/tools/dms_tray_recover.sh" ) >/dev/null 2>&1 &
+fi
+
 exec "$HERE/run.sh" "$@"
