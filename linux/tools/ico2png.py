@@ -12,6 +12,10 @@ This script takes the largest PNG variant and writes it next to it as logo.png.
 The original logo.ico is left unchanged: patch 0004 picks the format per platform,
 so on Windows the application still uses the .ico.
 
+The directory entries are untrusted: offsets/sizes are bounds-checked and the
+selected PNG must have a complete chunk stream ending in IEND. Output is written
+atomically, so a bad icon can never truncate an existing logo.png.
+
 Usage:
     python3 linux/tools/ico2png.py [input.ico] [-o output.png]
 """
@@ -19,9 +23,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import struct
 import sys
+import tempfile
 
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
@@ -40,6 +46,13 @@ def entries(data: bytes) -> list[tuple[int, int, int, int, str]]:
         height = data[off + 1] or 256
         size = struct.unpack("<I", data[off + 8 : off + 12])[0]
         doff = struct.unpack("<I", data[off + 12 : off + 16])[0]
+        if doff < 0 or size < len(PNG_SIG):
+            sys.exit(f"Error: entry #{i} has invalid offset/size ({doff}/{size}).")
+        if doff + size > len(data):
+            sys.exit(
+                f"Error: entry #{i} data ({doff}..{doff + size}) runs past "
+                f"the end of the file ({len(data)} bytes)."
+            )
         # The slice has to be the same length as PNG_SIG: comparing 4 bytes
         # against an 8-byte constant always gives False, and every variant is
         # then wrongly marked as BMP.
@@ -47,6 +60,23 @@ def entries(data: bytes) -> list[tuple[int, int, int, int, str]]:
         kind = "PNG" if sig == PNG_SIG else "DIB(BMP)"
         out.append((width, height, size, doff, kind))
     return out
+
+
+def valid_png(data: bytes) -> bool:
+    """True for a structurally complete PNG (signature + chunks through IEND)."""
+    if not data.startswith(PNG_SIG):
+        return False
+    pos = len(PNG_SIG)
+    while pos + 12 <= len(data):
+        length = struct.unpack_from(">I", data, pos)[0]
+        kind = data[pos + 4 : pos + 8]
+        end = pos + 12 + length  # length + type + data + CRC
+        if end > len(data):
+            return False
+        if kind == b"IEND":
+            return length == 0 and end == len(data)
+        pos = end
+    return False
 
 
 def pick(items: list[tuple[int, int, int, int, str]]) -> tuple[int, int, int, int, str]:
@@ -59,6 +89,24 @@ def pick(items: list[tuple[int, int, int, int, str]]) -> tuple[int, int, int, in
         "Such a file has to be converted from BMP first (ImageMagick:\n"
         "  convert logo.ico logo.png), it cannot be reproduced by hand."
     )
+
+
+def atomic_write(dst: pathlib.Path, data: bytes) -> None:
+    """Write to a temp file in the same directory, then replace atomically."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=dst.name + ".", suffix=".tmp", dir=dst.parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, dst)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def main() -> int:
@@ -84,10 +132,10 @@ def main() -> int:
     if kind != "PNG":
         sys.exit("Error: the selected variant is not PNG.")
     png = data[doff : doff + size]
-    if png[:8] != PNG_SIG:
-        sys.exit("Error: the extracted data does not start with the PNG signature.")
+    if not valid_png(png):
+        sys.exit("Error: the extracted data is not a complete PNG (signature/IEND check failed).")
 
-    dst.write_bytes(png)
+    atomic_write(dst, png)
     print(f"  wrote {dst}: {len(png)} bytes ({w}x{h})")
     print("  Apply patches/0004-icon-format-linux so the application picks this file.")
     return 0
