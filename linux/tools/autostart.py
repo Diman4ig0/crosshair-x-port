@@ -25,7 +25,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent  # port repo root
@@ -43,12 +46,28 @@ def default_icon() -> Path:
     return ROOT / "app" / "resources" / "logo.png"
 
 
-def _quote(path: Path | str) -> str:
+def _quote(path: Path | str, for_exec: bool = False) -> str:
+    """Quote/escape a path for a desktop entry value.
+
+    Freedesktop Exec values go through an additional escape layer: backslash,
+    double quote, dollar and backtick must be escaped and a literal '%' is
+    written as '%%'. A quoted path containing '$HOME' or a backtick must not be
+    expanded by the session when it launches the port.
+    """
     s = str(path)
-    # freedesktop: quote reserved chars; keep simple
+    if for_exec:
+        escaped = (
+            s.replace("\\", "\\\\")
+            .replace('"', '\\"')
+            .replace("$", "\\$")
+            .replace("`", "\\`")
+            .replace("%", "%%")
+        )
+        if escaped != s or any(c.isspace() for c in s):
+            return f'"{escaped}"'
+        return s
     if any(c in s for c in ' \t"\'\\$`'):
-        s = s.replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{s}"'
+        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
     return s
 
 
@@ -58,8 +77,8 @@ def render(exec_path: Path, icon: Path) -> str:
         "Type=Application\n"
         f"Name={APP_NAME}\n"
         "Comment=Crosshair X Linux port - overlay crosshair\n"
-        f"Exec={_quote(exec_path)}\n"
-        f"TryExec={_quote(exec_path)}\n"
+        f"Exec={_quote(exec_path, for_exec=True)}\n"
+        f"TryExec={_quote(exec_path, for_exec=True)}\n"
         f"Icon={_quote(icon)}\n"
         "Terminal=false\n"
         "Categories=Game;Utility;\n"
@@ -73,6 +92,37 @@ def render(exec_path: Path, icon: Path) -> str:
 
 def target_path() -> Path:
     return AUTOSTART_DIR / DESKTOP_NAME
+
+
+def backup_path(dest: Path) -> Path:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + f"-{os.getpid()}"
+    return dest.with_name(dest.name + ".bak-" + stamp)
+
+
+def install(dest: Path, content: str) -> None:
+    """Back up once, then write atomically; a failure leaves the old file intact."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
+    if dest.is_file() and not list(dest.parent.glob(dest.name + ".bak-*")):
+        backup = backup_path(dest)
+        shutil.copy2(dest, backup)
+        print(f"backup: {backup}")
+    fd, tmp = tempfile.mkstemp(prefix=dest.name + ".", suffix=".tmp", dir=dest.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, dest)
+        os.chmod(dest, 0o755)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        if backup is not None and backup.is_file() and not dest.is_file():
+            shutil.copy2(backup, dest)
+        raise
 
 
 def main() -> int:
@@ -116,9 +166,7 @@ def main() -> int:
                 exec_path.chmod(0o755)
             except OSError:
                 print(f"note: could not chmod +x {exec_path}", file=sys.stderr)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(content, encoding="utf-8")
-        os.chmod(dest, 0o755)
+        install(dest, content)
         print(f"wrote {dest}")
         print("enabled; will run at next login. remove with --remove.")
         return 0
