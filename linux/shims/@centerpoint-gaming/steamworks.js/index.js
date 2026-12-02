@@ -50,6 +50,7 @@ const path = require("path");
 
 const CROSSHAIR_X_APPID = 1366800;
 const SHIM_DIR = __dirname;
+let runCallbacksInterval = undefined;
 
 function note(msg) {
   try {
@@ -84,9 +85,10 @@ function loadRealSteamworks() {
       // NEVER load this shim itself
       if (resolved === require.resolve(__filename) || resolved === __filename) continue;
       const mod = require(resolved);
-      if (mod && (typeof mod.init === "function" || typeof mod.restartAppIfNecessary === "function")) {
+      if (mod && typeof mod.init === "function") {
         return mod;
       }
+      note(`resolved ${cand} but it has no init(); not a usable steamworks.js package`);
     } catch (e) {
       note(`could not load real steamworks at ${cand}: ${e && e.message}`);
     }
@@ -143,24 +145,31 @@ function init(appId) {
   const id = typeof appId === "number" ? appId : CROSSHAIR_X_APPID;
 
   if (!real) {
-    note("real Linux @centerpoint-gaming/steamworks.js binding not found; NOT faking Steamworks; returning inert api. " +
-         "Need steamworksjs.linux-x64-gnu.node + libsteam_api.so + running Steam + appid " + id + " + ownership.");
-    return inertApi();
+    note("real Linux @centerpoint-gaming/steamworks.js binding not found; NOT faking Steamworks; returning null " +
+         "(the app treats it as Steam unavailable). Need linux binding + libsteam_api.so + Steam + appid " + id + " + ownership.");
+    return null;
   }
 
   // raw native (no JS wrapper) path
   if (real.__rawNative) {
     const native = real.__rawNative;
     try {
-      native.internalInit ? native.internalInit(id) : (native.init ? native.init(id) : null);
-      if (typeof native.runCallbacks === "function") {
-        try { native.runCallbacks(); } catch (_) {}
+      if (typeof native.internalInit !== "function") {
+        note("raw native binding has no internalInit(); NOT claiming initialised");
+        return null;
       }
-      note("raw native binding initialised (passthrough); NOT faking; verify Steamworks appid/ownership.");
+      native.internalInit(id);
+      if (typeof native.runCallbacks === "function") {
+        clearInterval(runCallbacksInterval);
+        runCallbacksInterval = setInterval(() => {
+          try { native.runCallbacks(); } catch (e) { note(`runCallbacks failed: ${e && e.message}`); }
+        }, 1000 / 30);
+      }
+      note("raw native binding initialised (passthrough, 30Hz callbacks); NOT faking; verify appid/ownership.");
       return passthrough(native, "native");
     } catch (e) {
-      note(`raw native init failed; NOT faking success: ${e && e.message}`);
-      return inertApi();
+      note(`raw native init FAILED; returning null so the app's own 'Steam unavailable' path runs: ${e && e.message}`);
+      return null;
     }
   }
 
@@ -172,8 +181,8 @@ function init(appId) {
   } catch (e) {
     // real init failed (no Steam / no libsteam_api / not owned / ...).
     // do NOT pretend success; do NOT patch anything.
-    note(`Steamworks init(${id}) FAILED; NOT faking success: ${e && e.message}`);
-    return inertApi();
+    note(`Steamworks init(${id}) FAILED; returning null so the app's own 'Steam unavailable' path runs: ${e && e.message}`);
+    return null;
   }
 }
 
@@ -201,6 +210,8 @@ module.exports = {
   init,
   restartAppIfNecessary,
   electronEnableSteamOverlay,
+  // forward optional API when the real package provides it (never invented)
+  get SteamCallback() { return real && real.SteamCallback ? real.SteamCallback : undefined; },
   // helpers exposed honestly
   __steamworksPassthroughShim: true,
   __realLoaded: Boolean(real && !real.__rawNative),

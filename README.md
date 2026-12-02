@@ -103,15 +103,17 @@ choose ONE of the three -> **restart Steam** -> press **Play on the ORIGINAL
 Crosshair X (appid 1366800)** in your library. No separate `Crosshair X
 (Linux)` shortcut is needed.
 
-1. **Install** - checks python3/node/npm/bash; `./install.sh` builds `app/`
-   from YOUR purchased Steam Crosshair X (no bundled code, no DRM/licensing
-   change); writes `app/steam_appid.txt` (1366800); then wires Steam's Launch
-   Options for appid 1366800 so that Play launches `steam-launch.sh` (the
-   port) INSTEAD of the original Windows exe. Steam must be CLOSED for this
-   step: `linux/tools/steam_launch_options.py --install` refuses while Steam
-   runs, backs up `localconfig.vdf`, edits only that appid block, and verifies.
-   `--remove` restores. If Steam is running, close it and choose Install again
-   (or run the tool directly). Not tested by pressing Play here.
+1. **Install** - checks python3/node/npm/bash; refuses if Steam is running;
+   `./install.sh` builds `app/` from YOUR purchased Steam Crosshair X (no
+   bundled code, no DRM/licensing change); writes `app/steam_appid.txt`
+   (1366800); then wires Steam's Launch Options for appid 1366800 with
+   `linux/tools/steam_launch_options.py --redirect`: Launch Options become
+   `"<repo>/linux/tools/steam_redirect.sh" %command%`. The wrapper IGNORES the
+   Proton/original-exe command and execs the port, so **Proton can stay
+   enabled**; an existing mangohud/gamescope wrapper is preserved. Steam must
+   be CLOSED: the tool refuses while Steam runs, makes a timestamped backup,
+   writes atomically, records the original value once, verifies, and `--remove`
+   restores it. Verified live on the author's Steam (Play -> Electron port).
 2. **Update** - `git pull --ff-only` + rebuild `app/` + `patches/apply.py
    --check` (honest drift/missing). Restart Steam, press original Play.
 3. **Uninstall** - removes ONLY port artifacts (`app/`, `steam_appid.txt`,
@@ -121,7 +123,8 @@ Crosshair X (appid 1366800)** in your library. No separate `Crosshair X
 
 Steam Playtime: pressing Play on appid 1366800 (with our launch options)
 counts under the original Crosshair X; a separate non-Steam shortcut wouldn't
-merge. Steamworks (achievements/Workshop/stats) is a SEPARATE optional step:
+merge. `--install` (plain launcher, no `%command%`) is deprecated: Steam with
+Proton ignored it; use `--redirect`, which is what `tui_min.py` installs. Steamworks (achievements/Workshop/stats) is a SEPARATE optional step:
 the `@centerpoint-gaming/steamworks.js` shim is a transparent passthrough
 "cable" to the real MIT Linux napi-rs binding (see
 linux/shims/@centerpoint-gaming/steamworks.js + linux/tools/steamworks_linux.sh),

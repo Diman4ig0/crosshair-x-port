@@ -27,10 +27,13 @@ import argparse
 import os
 import pathlib
 import shutil
+import os
 import struct
 import subprocess
 import sys
+import tempfile
 import time
+from datetime import datetime, timezone
 
 # Valve KeyValues (binary) format constants.
 T_OBJECT = 0x00
@@ -125,7 +128,7 @@ def serialize(node, out: bytearray) -> None:
 def steam_pid() -> int | None:
     """The PID of the main Steam process, if it is running."""
     try:
-        out = subprocess.run(["pgrep", "-x", "steam"], capture_output=True, text=True).stdout
+        out = subprocess.run(["pgrep", "-x", "steam"], capture_output=True, text=True, timeout=5).stdout
         pids = [int(x) for x in out.split()]
         return pids[0] if pids else None
     except Exception:
@@ -274,7 +277,7 @@ def main() -> int:
                 if f[0] == T_STRING and f[1][0] == "AppName" and f[1][1] == old:
                     fields = list(it[1][1])
                     fields[j] = (T_STRING, ("AppName", new))
-                    items[i] = (T_OBJECT, ("", fields))
+                    items[i] = (T_OBJECT, (it[1][0], fields))  # preserve shortcut ordinal key
                     done = True
         if not done:
             sys.exit(f"shortcut '{old}' not found")
@@ -285,9 +288,39 @@ def main() -> int:
     serialize((t, (root_name, items)), new)
     new.append(T_END)
 
-    bak = path.with_suffix(".vdf.bak")
+    # validate what we are about to write: parse + serialize it back
+    try:
+        check_t, check_v, consumed = parse(bytes(new))
+        rebuilt = bytearray()
+        serialize((check_t, check_v), rebuilt)
+        rebuilt += bytes(new)[consumed:]
+        if bytes(rebuilt) != bytes(new):
+            sys.exit("Error: rebuilt shortcuts.vdf did not round trip; nothing written.")
+    except Exception as exc:
+        sys.exit(f"Error: could not validate rebuilt file: {exc}")
+
+    pid = steam_pid()
+    if pid:
+        sys.exit(f"Error: Steam started (PID {pid}) before write; nothing written.")
+
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + f"-{os.getpid()}"
+    bak = path.with_name(path.name + ".bak-" + stamp)
     shutil.copy2(path, bak)
-    path.write_bytes(bytes(new))
+
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(bytes(new))
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        shutil.copy2(bak, path)
+        raise
     print(f"  wrote {path} ({len(new)} bytes)")
     print(f"  backup: {bak}")
     print(f"  shortcuts total: {len(items)}")
