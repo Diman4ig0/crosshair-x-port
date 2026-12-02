@@ -2,8 +2,10 @@
 
 Runs only when CX_TEST_STEAMWORKS=1 + a built Linux binding +
 CROSSHAIR_X_STEAMWORKS_JS=<real steamworks.js> + libsteam_api.so +
-a logged-in Steam session + appid 1366800 + ownership. READ-ONLY; never calls
-setAchievement/store/setInt/workshop writes. No DRM, no faking.
+a logged-in Steam session + appid 1366800 + ownership. READ-ONLY; may call
+reads (isActivated/getInt/getSubscribedItems); never calls
+setAchievement/activate/store/setInt/resetAll/clear/workshop writes. No DRM,
+no faking.
 """
 from __future__ import annotations
 
@@ -36,12 +38,22 @@ def test_real_steamworks_readonly():
 const s=require({json.dumps(str(SHIM))});
 const api=s.init(1366800);
 if(!api){{console.error('null api');process.exit(1);}}
+const names = (api.achievement && api.achievement.names) ? api.achievement.names() : [];
+const ws = api.workshop || {{}};
+let subscribedItems = null;
+try {{ subscribedItems = typeof ws.getSubscribedItems==='function' ? ws.getSubscribedItems() : null; }} catch(_) {{ subscribedItems = null; }}
 const out={{
   realLoaded:s.__realLoaded,
   subscribed:api.apps.isSubscribedApp(1366800),
   installed:api.apps.isAppInstalled(1366800),
+  appInstallDir: api.apps.appInstallDir ? api.apps.appInstallDir(1366800) : null,
   appid: api.utils && api.utils.getAppId ? api.utils.getAppId() : null,
-  names: api.achievement.names().length,
+  names: names.length,
+  // READ-ONLY only; never writes. isActivated/getInt are reads.
+  isActivatedReadOnly: (names.length && api.achievement.isActivated) ? api.achievement.isActivated(names[0]) : null,
+  statsGetIntReadOnly: (api.stats && typeof api.stats.getInt==='function') ? api.stats.getInt('NUM_CROSSHAIRS_APPLIED') : null,
+  workshopSubscribedCountReadOnly: Array.isArray(subscribedItems) ? subscribedItems.length : null,
+  workshopHasWriteFns: ['subscribe','unsubscribe','download','createItem','updateItem','updateItemWithCallback','deleteItem'].every(k=>typeof ws[k]==='function'),
 }};
 process.stdout.write(JSON.stringify(out));process.exit(0);
 """
@@ -53,5 +65,12 @@ process.stdout.write(JSON.stringify(out));process.exit(0);
     data = json.loads(r.stdout)
     assert data["realLoaded"] is True
     assert data["subscribed"] is True
+    assert data["installed"] is True
     assert data["appid"] == 1366800
     assert data["names"] >= 0
+    assert isinstance(data["appInstallDir"], str) and data["appInstallDir"]
+    assert data["workshopHasWriteFns"] is True  # exposed; NOT called; write NOT verified
+    # read-only reads return without error; do not assert user-specific truth values
+    assert data["isActivatedReadOnly"] in (True, False, None)
+    assert data["statsGetIntReadOnly"] is None or isinstance(data["statsGetIntReadOnly"], (int, float))
+    assert data["workshopSubscribedCountReadOnly"] is None or isinstance(data["workshopSubscribedCountReadOnly"], int)
