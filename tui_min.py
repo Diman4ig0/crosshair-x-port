@@ -85,7 +85,8 @@ def install() -> int:
         print("Steam is RUNNING: NOT editing Steam config. Close Steam and run 'Install' again,", file=sys.stderr)
         print("or run: python3 linux/tools/steam_launch_options.py --install", file=sys.stderr)
         return 1
-    rc = run(["python3", str(LAUNCH_OPTIONS), "--install"])
+    rc = run(["python3", str(LAUNCH_OPTIONS), "--redirect",
+              "--launcher", str(ROOT / "steam-launch.sh")])
     if rc != 0:
         print("launch-options wiring failed; see output. NOT claiming success.", file=sys.stderr)
         return rc
