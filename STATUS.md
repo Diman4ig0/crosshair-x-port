@@ -1,7 +1,9 @@
 PORT STATUS
 ===========
 
+Port version: **Stable alpha v0.5** (see VERSION).
 Source version: Crosshair X 15.5.6 (Steam AppID 1366800).
+Steam integration current-machine snapshot: docs/STEAM_INTEGRATION.md.
 Verified on: Hyprland 0.56.2, Wayland, Electron 31.7.7, XWayland.
 
 Labels are used strictly. WORKS means verified live on this machine, not "should
@@ -271,3 +273,27 @@ WHAT THIS PORT DOES NOT DO
 
 What is ported is the application, a shell around a crosshair. Everything
 concerning third-party games is left untouched.
+
+
+CURRENT MACHINE — Steam integration (Stable alpha v0.5 snapshot)
+----------------------------------------------------------------
+Honest current-machine state; full detail in docs/STEAM_INTEGRATION.md.
+- Port version: **Stable alpha v0.5** (VERSION). Source app Crosshair X 15.5.6,
+  appid 1366800.
+- @centerpoint-gaming/steamworks.js = transparent passthrough cable shim; NOT
+  a stub, NOT faking, NOT DRM bypass.
+- Real Linux binding PRESENT on this machine but NOT bundled in repo:
+  steamworksjs.linux-x64-gnu.node + libsteam_api.so (e.g. `real/` in the old
+  copy + /tmp source + cargo checkout). Real base ~ceifa 0.4.0; shipped app
+  references v0.5.0; equality NOT verified. Original shipped app win64 only.
+- Wired by steam-launch.sh (SteamAppId/SteamGameId=1366800; CROSSHAIR_X_
+  STEAMWORKS_JS + real/ + LD_LIBRARY_PATH; clears overlay LD_PRELOAD); run.sh
+  alone NOT enough. Steam running + logged in + appid 1366800 + ownership.
+- READ-ONLY VERIFIED + user-confirmed: init OK; SteamAPI_Init steamclient.so;
+  isSubscribedApp=true; isAppInstalled=true; appInstallDir=<.../CrosshairX>;
+  getAppId=1366800; apps/achievement/stats/workshop/overlay; **17 achievements**;
+  workshop.*; **Steam Workshop items working** (steam:<id>+UGC); stats
+  setInt->true + store->true observed.
+- NOT CLAIMED: app-level end-to-end achievement/stats write; Workshop-write;
+  nothing faked; **not tested writing** (needs explicit consent; not undoable);
+  app-level NOT VERIFIED. Repo keeps conservative NOT IMPLEMENTED/NOT VERIFIED.

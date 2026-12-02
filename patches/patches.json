@@ -37,9 +37,9 @@
       "id": "0005-overlay-window-not-draggable",
       "file": "app/out/main/index.js",
       "status": "PARTIALLY WORKS",
-      "reason": "The problem was that the overlay could be dragged with the mouse, the window moved from (480,270) to (1147,518). The cause is not in the styles: crosshair.css contains no -webkit-app-region at all and the bundle never calls startMoving/setMovable. On X11 the window stays an ordinary one (_NET_WM_WINDOW_TYPE=NORMAL) and the window manager allows dragging it. movable:false and resizable:false were added. The label is PARTIALLY WORKS because dragging with the mouse is verified as fixed, while one thing remains: Electron on Linux still does not turn skipTaskbar:true into _NET_WM_STATE_SKIP_TASKBAR, and it ignores type:'toolbar' (verified with xprop, the window stays NORMAL), so in the Hyprland taskbar the overlay shows up as an ordinary window. That is fixed with a compositor rule, see compositor/README.md.",
+      "reason": "The problem was that the overlay could be dragged with the mouse, the window moved from (480,270) to (1147,518). The cause is not in the styles: crosshair.css contains no -webkit-app-region at all and the bundle never calls startMoving/setMovable. On X11 the window stays an ordinary one (_NET_WM_WINDOW_TYPE=NORMAL) and the window manager allows dragging it. movable:false and resizable:false were added. The label is PARTIALLY WORKS because dragging with the mouse is verified as fixed, while one thing remains: Electron on Linux still does not turn skipTaskbar:true into _NET_WM_STATE_SKIP_TASKBAR, and it ignores type:'toolbar' (verified with xprop, the window stays NORMAL), so in the Hyprland taskbar the overlay shows up as an ordinary window. That is fixed with a compositor rule, see compositor/README.md. Port adds \"devTools\": ![] to overlay webPreferences to hard-disable DevTools on the overlay.",
       "find": "    const _0x292f7f = { \"title\": \"__CROSSHAIR_OVERLAY\", \"skipTaskbar\": !![], \"transparent\": !![], \"frame\": ![], \"alwaysOnTop\": !![], \"show\": ![], \"minimizable\": ![], \"focusable\": ![], \"webPreferences\": { \"nodeIntegration\": ![], \"contextIsolation\": !![], \"sandbox\": !![], \"preload\": _0x10e128[\"join\"](__dirname, \"CrosshairWindow\", \"crosshairPreload.js\") } };",
-      "replace": "    const _0x292f7f = { \"title\": \"__CROSSHAIR_OVERLAY\", \"skipTaskbar\": !![], \"movable\": ![], \"resizable\": ![], \"transparent\": !![], \"frame\": ![], \"alwaysOnTop\": !![], \"show\": ![], \"minimizable\": ![], \"focusable\": ![], \"webPreferences\": { \"nodeIntegration\": ![], \"contextIsolation\": !![], \"sandbox\": !![], \"preload\": _0x10e128[\"join\"](__dirname, \"CrosshairWindow\", \"crosshairPreload.js\") } };"
+      "replace": "    const _0x292f7f = { \"title\": \"__CROSSHAIR_OVERLAY\", \"skipTaskbar\": !![], \"movable\": ![], \"resizable\": ![], \"transparent\": !![], \"frame\": ![], \"alwaysOnTop\": !![], \"show\": ![], \"minimizable\": ![], \"focusable\": ![], \"webPreferences\": { \"nodeIntegration\": ![], \"contextIsolation\": !![], \"sandbox\": !![], \"devTools\": ![], \"preload\": _0x10e128[\"join\"](__dirname, \"CrosshairWindow\", \"crosshairPreload.js\") } };"
     },
     {
       "id": "0006-overlay-clickthrough-reapply",
@@ -48,6 +48,22 @@
       "reason": "setIgnoreMouseEvents(true) was called exactly once, right after the window was created. On a repeated show the X11 input region state is lost, and the overlay starts intercepting clicks. A re-application was added to the show handler. The label is PARTIALLY WORKS because on X11 clicks really do pass through, verified: the pointer over the overlay lands on the root window 0,0 1920x1080 rather than on the application window. On native Wayland Electron cannot make a transparent window click-through at all, and the honest label there would be NOT POSSIBLE ON THIS DISPLAY SERVER, which is why the port launches through XWayland, see run.sh.",
       "find": "_0x10ba61[\"on\"](\"show\", () => {\n      DataStore",
       "replace": "_0x10ba61[\"on\"](\"show\", () => {\n      _0x10ba61[\"setIgnoreMouseEvents\"](!![]);\n      DataStore"
+    },
+    {
+      "id": "0007-devtools-disabled-menu-window",
+      "file": "app/out/main/index.js",
+      "status": "WORKS",
+      "reason": "Disable Chromium DevTools entirely for the menu window. On Linux the port runs unpackaged, so @electron-toolkit/utils is.dev === true, and MenuWindow.initializeWindow() auto-opens DevTools (mode bottom) when is.dev, spamming the console (Sentry/CSP/IPC notices) and exposing developer tooling. Electron webPreferences.devTools=false disables the DevTools window, keyboard shortcuts, and makes webContents.openDevTools() a no-op. No application logic is changed.",
+      "find": "\"nodeIntegration\": ![], \"contextIsolation\": !![], \"webSecurity\": !![], \"preload\": _0x10e128.join(__dirname, \"../preload/index.js\") }",
+      "replace": "\"nodeIntegration\": ![], \"contextIsolation\": !![], \"webSecurity\": !![], \"devTools\": ![], \"preload\": _0x10e128.join(__dirname, \"../preload/index.js\") }"
+    },
+    {
+      "id": "0008-dev-options-disabled",
+      "file": "app/out/main/index.js",
+      "status": "WORKS",
+      "reason": "Disable Crosshair X 'developer mode' in the UI. The shouldDisplayDevOptions IPC returns true when running unpackaged (utils.is.dev), --enable-dev-pages, or NODE_ENV=test, revealing developer pages/options in the app. On Linux the port always runs unpackaged (electron .), so dev options were always shown. Returning false hides them. utils.is.dev is deliberately NOT killed globally: it also selects RESOURCES_PATH (app/resources vs process.resourcesPath/resources), skips autostart in dev, and gates internal MCP; blanket disabling would break the tray icon. DevTools is separately hard-disabled by 0007/0008.",
+      "find": "\"shouldDisplayDevOptions\", (_0x5b8cc1, _0x280a2a) => {\n      return (process[\"argv\"][\"includes\"](\"--enable-dev-pages\") || process[\"env\"][\"NODE_ENV\"] == \"test\" || utils.is[\"dev\"]) && !process[\"argv\"][\"includes\"](\"--enable-screenshot-helper\");",
+      "replace": "\"shouldDisplayDevOptions\", (_0x5b8cc1, _0x280a2a) => {\n      return ![];"
     }
   ]
 }

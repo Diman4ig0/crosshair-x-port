@@ -1,5 +1,8 @@
-CROSSHAIR X — LINUX PORT
+CROSSHAIR X — LINUX PORT — **Stable alpha v0.5**
 ==============================
+
+(Port version in `VERSION`. Source app Crosshair X 15.5.6, Steam appid 1366800.
+Steam integration status: `docs/STEAM_INTEGRATION.md`.)
 
 A port of Crosshair X to Linux. Its purpose is to show which parts of the
 application are actually tied to Windows, and how few of them there are.

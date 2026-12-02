@@ -33,7 +33,7 @@ LIMITS THIS ARCHIVE DOES NOT LIFT
 
 Steam DRM and licensing are neither bypassed nor touched.
 
-Steamworks remains a stub. Corrected: @centerpoint-gaming/steamworks.js
+Steamworks is NOT a pure stub on Linux (transparent passthrough cable; honest inert when no real binding). Corrected: @centerpoint-gaming/steamworks.js
 v0.5.0 is MIT-licensed, napi-rs, Linux-capable (x86_64-unknown-linux-gnu) with
 source upstream github.com/ceifa/steamworks.js (github.com/Centerpoint-Gaming/steamworks.js referenced in shipped package.json is not accessible); it is not sourceless.
 But the shipped app has only a win64 build + steam_api64.dll, and real
@@ -62,3 +62,10 @@ official Crosshair X release for Linux on Steam, the port-authored
 contributions are provided to it WITHOUT OBLIGATIONS (no GPL/source-sharing
 requirement, no notices, no reciprocity, no royalty); Crosshair X itself is
 not covered and its own license terms are unaffected.
+
+
+PORT VERSION
+------------
+**Stable alpha v0.5** (VERSION). Port-authored code GPL-3.0-or-later.
+Steam integration current-machine status: docs/STEAM_INTEGRATION.md.
+No DRM/licensing bypass; no faking; real Steamworks NOT bundled; app-level NOT verified.
