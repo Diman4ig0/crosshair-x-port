@@ -26,6 +26,11 @@ SRC_REPO="${STEAMWORKS_JS_REPO:-https://github.com/ceifa/steamworks.js.git}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+echo "WARNING: this builds upstream ceifa/steamworks.js v0.4.0, while the shipped"
+echo "package is @centerpoint-gaming/steamworks.js v0.5.0. The post-build API check"
+echo "below verifies the v0.4.0 surface; app-level compatibility with v0.5.0 is"
+echo "UNVERIFIED. No Steamworks implementation is patched or faked." >&2
+
 echo "cloning MIT source: $SRC_REPO"
 git clone --depth 1 "$SRC_REPO" "$TMP/src"
 cd "$TMP/src"
@@ -46,8 +51,50 @@ if [[ -f sdk/redistributable_bin/linux64/libsteam_api.so && ! -f "$REAL/dist/lin
   cp -a sdk/redistributable_bin/linux64/libsteam_api.so "$REAL/dist/linux64/"
 fi
 
+# Explicit post-build API assertion. init/restartAppIfNecessary/SteamCallback
+# are checked on the JS exports; apps/userStats/workshop come from the native
+# binding returned by init(). A failed check is fatal; a native load failure is
+# reported as a WARNING (the SDK redistributable may not be provided here).
+API_JS='
+const fs = require("fs");
+const path = require("path");
+const real = process.argv[1];
+const entry = path.join(real, "index.js");
+const native = path.join(real, "dist/linux64/steamworksjs.linux-x64-gnu.node");
+const top = ["init", "restartAppIfNecessary", "SteamCallback"];
+const inner = ["apps", "userStats", "workshop"];
+let src = "";
+try { src = fs.readFileSync(entry, "utf8"); }
+catch (e) { console.error("API assertion FAILED: no built index.js at " + entry); process.exit(1); }
+const absent = top.filter(k => !src.includes(k));
+if (absent.length) {
+  console.error("API assertion FAILED: built index.js lacks " + absent.join(", "));
+  process.exit(1);
+}
+try {
+  const mod = require(entry);
+  const binding = require(native);
+  const missing = [];
+  for (const k of top) if (!(k in mod)) missing.push("exports." + k);
+  for (const k of inner) if (!(k in binding)) missing.push("native." + k);
+  if (missing.length) {
+    console.error("API assertion FAILED: missing " + missing.join(", "));
+    process.exit(1);
+  }
+  console.log("API assertion OK: init, apps, userStats, workshop, SteamCallback, restartAppIfNecessary");
+} catch (e) {
+  console.warn("WARNING: API assertion could not load the built native binding: " + (e && e.message));
+  console.warn("  Put libsteam_api.so next to the .node and rerun; app-level compatibility");
+  console.warn("  with @centerpoint-gaming/steamworks.js v0.5.0 remains UNVERIFIED.");
+}
+'
+echo
+echo "Checking the built API (init, apps, userStats, workshop, SteamCallback, restartAppIfNecessary)"
+node -e "$API_JS" "$REAL"
+
 echo
 echo "real package staged at $REAL"
+echo "WARNING: v0.4.0 build vs shipped v0.5.0 — app-level API compatibility is UNVERIFIED."
 echo "NEXT (not done by this script, nothing patched):"
 echo "  - libsteam_api.so copied next to .node if shipped; else Steamworks SDK redistributable_bin/linux64; set LD_LIBRARY_PATH"
 echo "  - run logged-in Steam; appid 1366800; own Crosshair X; steam_appid.txt=1366800 next to app"
