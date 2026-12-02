@@ -30,6 +30,23 @@ set -euo pipefail
 export SteamAppId=1366800
 export SteamGameId=1366800
 
+# Optional REAL Steamworks on Linux (never a fake; no DRM/licensing bypass).
+# If a real @centerpoint-gaming/steamworks.js Linux binding is available, use
+# it. Either vendor it at <port>/linux/shims/@centerpoint-gaming/steamworks.js/real
+# (see linux/tools/steamworks_linux.sh -> built steamworksjs.linux-x64-gnu.node +
+# libsteam_api.so), or point CROSSHAIR_X_STEAMWORKS_JS at it. libsteam_api.so
+# is put on LD_LIBRARY_PATH. Without it, the shim honestly returns null.
+SW_SHIM="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/linux/shims/@centerpoint-gaming/steamworks.js"
+SW_REAL="${CROSSHAIR_X_STEAMWORKS_JS:-$SW_SHIM/real}"
+if [[ -z "${CROSSHAIR_X_STEAMWORKS_JS:-}" && -d "$SW_SHIM/real" ]]; then SW_REAL="$SW_SHIM/real"; fi
+if [[ -f "$SW_REAL/index.js" || -d "$SW_REAL" ]]; then
+  export CROSSHAIR_X_STEAMWORKS_JS="$SW_REAL"
+  # find libsteam_api.so next to the native binding
+  for d in "$SW_REAL/dist/linux64" "$SW_REAL"; do
+    if [[ -f "$d/libsteam_api.so" ]]; then export LD_LIBRARY_PATH="$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; break; fi
+  done
+fi
+
 # Clear the Steam overlay out of LD_PRELOAD.
 #
 # Steam launches applications by preloading its overlay:

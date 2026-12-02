@@ -111,10 +111,18 @@ function passthrough(target, label) {
       if (typeof v === "function") {
         return function (...args) {
           // forward verbatim; do NOT swallow errors into success; do NOT fake
+          const key = `${label}.${String(prop)}`;
+          if (/(^|\.)(activate|clear|store|setInt|resetAll|subscribe|unsubscribe|deleteItem|download|activateToWebPage)$/.test(key)) {
+            try { note(`${key} called args=${JSON.stringify(args).slice(0, 200)}`); } catch (_) {}
+          }
           try {
-            return v.apply(t, args);
+            const result = v.apply(t, args);
+            if (/(^|\.)(activate|clear|store|setInt|resetAll)$/.test(key)) {
+              try { note(`${key} result=${JSON.stringify(result)}`); } catch (_) {}
+            }
+            return result;
           } catch (e) {
-            note(`${label}.${String(prop)} threw (forwarded, not faked): ${e && e.message}`);
+            note(`${key} threw (forwarded, not faked): ${e && e.message}`);
             throw e;
           }
         };
