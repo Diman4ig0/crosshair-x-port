@@ -49,9 +49,14 @@ main() {
   if [ -n "$id" ]; then
     # emulate RIGHT-CLICK on the tray icon == open its context menu
     dms ipc call tray menu "$id" >/dev/null 2>&1 || true
-  else
-    # still nudge DMS to re-register tray; last-resort restart is opt-in
-    if [ "${CX_DMS_RESTART:-0}" = "1" ]; then dms restart >/dev/null 2>&1 || true; fi
+  fi
+
+  # Our `tray menu` emulation may not restore keyboard on all DMS builds.
+  # User's proven fix is `dms restart`. Make it default-on for this workaround
+  # (opt out with CX_DMS_RESTART=0). NOT patching DMS; symptom treatment.
+  if [ "${CX_DMS_RESTART:-1}" != "0" ]; then
+    sleep 0.3
+    dms restart >/dev/null 2>&1 || true
   fi
 }
 
