@@ -365,11 +365,11 @@ cursor-adapter watch`, `go build`, stdlib, offline; `SetSystemCursor` koffi-ст
 inactive. 
 
 **TODO (LAST):**
-- [ ] Развести/задокументировать **выбор одного**: `systemctl --user disable
-      --now mousex-adapter.service` ИЛИ `mousex-adapter`; `systemctl --user
-      enable --now crosshairx-cursor-adapter.service`. **Не запускать оба.**
-- [ ] Не ломать `mousex` work (paused, not removed); не поднимать то, что
-      пользователь явно не включил. 
+- [x] **Разведён/задокументирован выбор одного адаптера:** cursor-adapter отказывается
+      применять тему, пока `mousex-adapter.service` активен (watch и `apply -force`
+      оба бэкафятся и выходят с exit 0, не трогая gsettings/hyprctl).
+      `mousex-adapter.service` remains active+enabled (user choice);
+      `crosshairx-cursor-adapter.service` stays disabled. Не запускать оба.
 - [ ] (опц.) cursor-adapter диагностика/`selftest`, `watch` verify, тесты Go
       (`go test ./...`); X11-тема (`XCURSOR_THEME`,`xsettingsd`).
 - [ ] **gamescope --cursor** для игр, которые прячут курсор — **not implemented**.

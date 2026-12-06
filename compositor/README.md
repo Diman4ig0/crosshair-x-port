@@ -156,3 +156,24 @@ NOT POSSIBLE ON THIS DISPLAY SERVER.
 Mutter does not give an ordinary application an "above all workspaces" rule. A
 GNOME Shell extension is needed, and that is separate development work rather than
 configuration. An extension that works around Mutter is not offered here.
+
+
+# PER-WM SUPPORT MATRIX
+
+Port: MangoWM session (`XDG_CURRENT_DESKTOP=mango`, `XDG_SESSION_TYPE=wayland`)
+Tools available on this machine: mango YES, xprop YES, xdotool YES, pgrep YES,
+ps YES; hyprctl/swaymsg/niri NOT installed; KDE not running (qdbus org.kde.KWin
+absent).
+
+| Manager | Session | Status | Verified | What breaks | How to fix | Fix WITHOUT touching user config? | Fixable at all? | Link |
+|---------|---------|--------|----------|-------------|------------|-----------------------------------|-----------------|------|
+| MangoWM | Wayland | WORKS | yes (this machine) | none known | `mango -p` validates `mangowm/crosshair-x-overlay.conf`; window_rule title `^__CROSSHAIR_OVERLAY$` → is_overlay+is_floating+is_open_silent | yes | yes | `mangowm/crosshair-x-overlay.conf` |
+| Hyprland | Wayland | WORKS | no (author's machine only; hyprctl not installed here) | `special:alwaysover` does not stay above borderless fullscreen games | `window_rule match title "^__CROSSHAIR_OVERLAY$", pin true, float true, no_focus true` | no | yes | `hyprland/crosshair-x-overlay.lua` |
+| Sway / wlroots | Wayland | PARTIALLY WORKS | no (sway not installed) | not visible on every workspace; no special layers | `for_window [title="^__CROSSHAIR_OVERLAY$"] floating enable, fullscreen_output, move position 0 0` | no | yes | `sway/sway-overlay.conf` |
+| KDE / KWin | Wayland/X11 | PARTIALLY WORKS | no (qdbus org.kde.KWin not running) | no built-in "above all workspaces" | KWin 6 script `keepAbove` + return to active workspace | no | yes | `kde/crosshair-x.js` |
+| niri | Wayland | PARTIALLY WORKS | no (niri not installed) | none major (single scrolling layout) | niri `window_rules` for title match, floating/always-on-top | no | yes | `niri/config.kdl` |
+| GNOME / Mutter | Wayland/X11 | NOT POSSIBLE ON THIS DISPLAY SERVER | no | no "above all workspaces" rule for ordinary apps | GNOME Shell extension (separate dev work, not offered here) | no | maybe | — |
+| pure X11 WM | X11 | PARTIALLY WORKS | no (xprop/xdotool work; WM-specific rules untested) | XWayland click-through / above-all differs per WM | X11 window rules + `_NET_WM_STATE` hints | no | yes | `x11/` |
+
+How to read: Status is what the overlay needs (WORKS = above fullscreen + every workspace + click-through). Verified means tested on a live session. "Fix WITHOUT touching user config?" = yes if the port can apply it itself (e.g. MangoWM `window_rule` from its own config dir); no if the user must edit their WM config. Nothing here touches user WM config.
+

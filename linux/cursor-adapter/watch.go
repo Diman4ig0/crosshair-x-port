@@ -245,10 +245,13 @@ func (w *watcher) apply(selected map[int]string) {
 		}
 	}
 
-	// Refuse to fight another tool over the same setting.
+	// Refuse to fight another tool over the same setting. If mousex-adapter is
+	// active it also writes gsettings cursor-theme and calls hyprctl setcursor;
+	// two tools doing that overwrite each other, last writer wins. cursor-adapter
+	// backs off instead of entering a silent tug-of-war.
 	if other := foreignThemeOwner(); other != "" && other != w.previousTheme {
-		logf("warning: %s currently owns the cursor theme (%s); both will fight over it",
-			other, currentTheme())
+		logf("refusing to apply cursor theme: %s is active and owns the cursor theme; run only one adapter (disable mousex-adapter.service or crosshairx-cursor-adapter.service)", other)
+		return
 	}
 
 	th, err := buildTheme(selected, w.sizes, w.previousTheme)

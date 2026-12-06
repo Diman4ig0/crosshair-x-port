@@ -248,6 +248,13 @@ mousex work is paused
   Conflict note retained: do not run mousex-adapter.service together with
   linux/cursor-adapter (both write the cursor theme).
 
+  RESOLVED (item 6): linux/cursor-adapter now refuses to apply the cursor
+  theme while mousex-adapter.service is active (watch and apply -force both
+  back off and exit 0 without touching gsettings/hyprctl). Run one or the
+  other: mousex-adapter.service stays active+enabled per user choice;
+  crosshairx-cursor-adapter.service stays disabled. See
+  linux/cursor-adapter/README.md "Conflict with mousex-adapter".
+
 A custom cursor replaces the pointer over the whole desktop
   By design, not a defect. The cursor belongs to the compositor, so the theme
   applies system-wide and cannot be scoped to the application's own windows.

@@ -43,6 +43,40 @@ LAUNCH_OPTIONS = ROOT / "linux" / "tools" / "steam_launch_options.py"
 AUTOSTART_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / "crosshair-x.desktop"
 SHORTCUT_NAME = "Crosshair X (Linux)"
 APPID = "1366800"
+WM_HOWTO = "compositor/README.md"
+
+# WM names matched (case-insensitive, substring) against XDG_CURRENT_DESKTOP /
+# DESKTOP_SESSION / XDG_SESSION_DESKTOP. Used only for the red WARNING below;
+# nothing about the user's WM is read, written, or changed here.
+_WM_ALIASES = ("mango", "sway", "kde", "plasma", "niri", "hyprland", "gnome", "mutter")
+
+
+def _wm_name() -> str | None:
+    for var in ("XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "XDG_SESSION_DESKTOP"):
+        v = os.environ.get(var, "").lower()
+        if not v:
+            continue
+        for key in _WM_ALIASES:
+            if key in v:
+                return key
+    return None
+
+
+def wm_warning() -> None:
+    """Red WARNING about the current WM overlay problems.
+
+    Honest, non-blocking: prints once and returns. Respects NO_COLOR. Never
+    touches the user's WM config. {manager_name} and the repo how-to page link
+    are interpolated exactly as required.
+    """
+    name = _wm_name()
+    if not name:
+        return
+    msg = f"WARNING: You are using {name} it has some problems. to fix the problem read {WM_HOWTO}"
+    if os.environ.get("NO_COLOR"):
+        print(msg, file=sys.stderr)
+    else:
+        print(f"\033[31m{msg}\033[0m", file=sys.stderr)
 
 
 def run(argv: list[str], cwd: Path | None = None) -> int:
@@ -185,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     for key, label, _ in MENU:
         print(f"  {key}) {label}")
     print("(only three options; q to quit)")
+    wm_warning()
     try:
         choice = input("select> ").strip().lower()
     except (EOFError, KeyboardInterrupt):

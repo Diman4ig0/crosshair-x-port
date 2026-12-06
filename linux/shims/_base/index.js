@@ -1,4 +1,6 @@
 "use strict";
+const fs = require("fs");
+const path = require("path");
 /**
  * Stub for a Windows-only module, Linux port of Crosshair X.
  *
@@ -29,6 +31,44 @@
  * has to report that itself, through `crosshair-x --diagnose` and in the UI.
  * Otherwise the user sees "works" while smart toggle quietly does nothing.
  */
+
+/**
+ * Linux equivalent of HKCU\Software\Valve\Steam\SteamPath: the real Steam
+ * installation root on this machine (mirrors linux/tools/steam_path.py, read
+ * only). Lets the bundle's findSteamPath() locate Steam libraries and index
+ * installed games instead of "Indexed 0 games". No registry is written.
+ */
+const STEAM_CANDIDATES = (() => {
+  const h = require("os").homedir();
+  const xdg = process.env.XDG_DATA_HOME || path.join(h, ".local/share");
+  const cands = [];
+  if (process.env.STEAM_DIR) cands.push(process.env.STEAM_DIR);
+  cands.push(
+    path.join(xdg, "Steam"),
+    path.join(h, ".local/share/Steam"),
+    path.join(h, ".steam/root"),
+    path.join(h, ".steam/steam"),
+    path.join(h, ".steam"),
+    path.join(h, ".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+    path.join(h, ".var/app/com.valvesoftware.Steam/data/Steam"),
+  );
+  return cands;
+})();
+
+function _steamRoot() {
+  for (const c of STEAM_CANDIDATES) {
+    try { if (!fs.statSync(c).isDirectory()) continue; } catch { continue; }
+    const steamapps = path.join(c, "steamapps");
+    const vdf1 = path.join(c, "steamapps", "libraryfolders.vdf");
+    const vdf2 = path.join(c, "libraryfolders.vdf");
+    const userdata = path.join(c, "userdata");
+    if (fs.existsSync(steamapps) || fs.existsSync(vdf1) || fs.existsSync(vdf2) || fs.existsSync(userdata)) return c;
+  }
+  for (const c of STEAM_CANDIDATES) {
+    try { if (fs.statSync(c).isDirectory()) return c; } catch { continue; }
+  }
+  return null;
+}
 
 /** The declared API of a specific module. */
 const KNOWN_API = {
@@ -211,7 +251,14 @@ const KNOWN_API = {
       Registry: "Registry",
       get(name, cb) {
         note("winreg", `get(${String(name)})`);
-        if (typeof cb === "function") cb(null, {});
+        if (typeof cb !== "function") return;
+        const key = String(this.Key || "");
+        // Map the Windows SteamPath registry value to the real Linux Steam root.
+        if (key.toLowerCase() === "\\software\\valve\\steam" && String(name).toLowerCase() === "steampath") {
+          const root = _steamRoot();
+          if (root) return cb(null, { value: root });
+        }
+        cb(null, {});
       },
       set(name, value, type, cb) {
         note("winreg", `set(${String(name)})`);

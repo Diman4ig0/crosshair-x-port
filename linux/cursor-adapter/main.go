@@ -176,6 +176,14 @@ func runApply() {
 		inherit = "Bibata-Modern-Ice"
 	}
 
+	// Refuse to fight another tool over the same setting. If mousex-adapter is
+	// active it also writes gsettings cursor-theme and calls hyprctl setcursor;
+	// back off instead of entering a silent tug-of-war.
+	if other := foreignThemeOwner(); other != "" {
+		logf("refusing to apply cursor theme: %s is active and owns the cursor theme; run only one adapter (disable mousex-adapter.service or crosshairx-cursor-adapter.service)", other)
+		os.Exit(0)
+	}
+
 	th, err := buildTheme(files, parseSizes(*flagSizes), inherit)
 	if err != nil {
 		fatal("%v", err)
