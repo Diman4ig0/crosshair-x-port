@@ -12,8 +12,9 @@ Short version
 - `@centerpoint-gaming/steamworks.js` in this port is a **transparent
   passthrough "cable" shim**, NOT a stub, NOT a fake, NOT a DRM bypass
   (`linux/shims/@centerpoint-gaming/steamworks.js`).
-- A **real Linux Steamworks binding IS present on this machine** but is **NOT
-  bundled in the repo**; it must be provided locally.
+- The **real Linux Steamworks binding is bundled in this repo** at
+  `linux/shims/@centerpoint-gaming/steamworks.js/real/` and is installed by
+  default into GAME_DIR by install.sh (`--no-dest`/`--repo-only` opt out).
 - With real binding + `SteamAppId=1366800` + `SteamGameId=1366800` + running,
   logged-in Steam + ownership + `steam-launch.sh`, **read-only** Steamworks is
   **verified** and **Steam Workshop items are working** (user-confirmed +
@@ -59,10 +60,10 @@ Current machine state (measured read-only)
 - shim logs `[steamworks-passthrough] <key> called/result/threw`; on missing
   real binding / failed init it returns **inert** + logs, **not** success.
 
-Where the real Linux binding is on this machine (read-only, NOT bundled)
+Where the real Linux binding is (bundled in repo, installed by default)
 ------------------------------------------------------------------------
-- `/mnt/data/crosshair-x-port/linux/shims/@centerpoint-gaming/steamworks.js/real/`
-  -> `dist/linux64/steamworksjs.linux-x64-gnu.node` + `dist/linux64/
+- `linux/shims/@centerpoint-gaming/steamworks.js/real/` ->
+  `dist/linux64/steamworksjs.linux-x64-gnu.node` + `dist/linux64/
   libsteam_api.so` + `index.js` + `package.json` + `LICENSE`.
 - `/tmp/opencode/steamworks-js-src/dist/linux64/...` (+ `target/.../libsteam_api.so`,
   `sdk/redistributable_bin/linux64/libsteam_api.so`, source tree; **not created
@@ -76,7 +77,17 @@ Where the real Linux binding is on this machine (read-only, NOT bundled)
   **ceifa 0.4.0**-style; **equality NOT verified**); source
   `github.com/Centerpoint-Gaming/steamworks.js` (also `github.com/ceifa/
   steamworks.js`); `x86_64-unknown-linux-gnu`. Steamworks SDK `libsteam_api.so`
-  redistributable. **Nothing is bundled into this repo.**
+  redistributable.
+
+Licensing honesty:
+  - `real/index.js` + `real/package.json` (the JS package) are MIT-licensed
+    (see `real/LICENSE`, copyright Gabriel Francisco Dos Santos).
+  - `real/dist/linux64/libsteam_api.so` is the Steamworks SDK redistributable
+    binary and is NOT relicensed MIT here. It carries separate Steamworks SDK
+    redistribution terms; this port makes no claim that libsteam_api.so is GPL,
+    MIT, or otherwise relicensed, and claims no legal clearance for it beyond
+    what the upstream provider states. If no separate Steamworks SDK license is
+    available, no redistribution clearance is claimed for libsteam_api.so.
 
 How to enable (this port; no faking; no DRM bypass)
 ---------------------------------------------------

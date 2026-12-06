@@ -96,34 +96,28 @@ NOT IMPLEMENTED YET
 -------------------
 
 Steamworks
-  PASSTHROUGH CABLE IMPLEMENTED; REAL BINDING NOT BUNDLED; NOT FAKING
+  PASSTHROUGH CABLE IMPLEMENTED; REAL LINUX BINDING BUNDLED; NOT FAKING
   @centerpoint-gaming/steamworks.js shim is no longer a pure no-op stub. It is
   a transparent passthrough 'cable': it loads the REAL MIT napi-rs Linux
-  @centerpoint-gaming/steamworks.js (x86_64-unknown-linux-gnu) if provided
-  (./real or CROSSHAIR_X_STEAMWORKS_JS) + libsteam_api.so + running Steam +
+  @centerpoint-gaming/steamworks.js (x86_64-unknown-linux-gnu) bundled at
+  `linux/shims/@centerpoint-gaming/steamworks.js/real/` (installed by default
+  into GAME_DIR by install.sh) + libsteam_api.so + running Steam +
   appid 1366800 + ownership, then FORWARDS every call unchanged to real
   Steamworks (userStats/setAchievement/storeStats, workshop/UGC, apps, friends,
   overlay, input, store, restartAppIfNecessary, electronEnableSteamOverlay,
   runCallbacks@30Hz), re-throwing errors, NOT inventing methods, NOT claiming
   capability, NOT converting failure to success. It does NOT fake
   achievements/stats/Workshop, does NOT bypass Steam DRM/licensing/Steamworks,
-  does NOT patch steam_api64.dll. Real binding NOT bundled; app-level
-  (app sets unlocker/incrementer; userStats/UGC wiring; appid; ownership;
-  achievement definitions in Steamworks) NOT verified; NOT faking. Building
-  helper linux/tools/steamworks_linux.sh. If real binding absent/init fails ->
-  inert object, honest, no success. CORRECTED earlier:
-  @centerpoint-gaming/steamworks.js is currently replaced by a stub. CORRECTED:
-  it is NOT a sourceless Windows-only binary. The shipped package v0.5.0 is
-  MIT-licensed, built with napi-rs, ships JS + native .node, declares
-  x86_64-unknown-linux-gnu (requires dist/linux64/steamworksjs.linux-x64-gnu.node
-  on Linux), source at github.com/Centerpoint-Gaming/steamworks.js. The shipped
-  Crosshair X contains ONLY win64 steamworksjs.win32-x64-msvc.node +
-  steam_api64.dll; no Linux .node and no libsteam_api.so shipped. Implementing
-  Steamworks on Linux would need a built Linux binding + libsteam_api.so
-  (Steamworks SDK; not bypassing anything) + appid 1366800 + Steam + ownership
-  + real calls; NOT implemented and NOT faking. Workshop, achievements,
-  statistics. Policy: no bypassing DRM/licensing, no patching steam_api64.dll,
-  no faking stats/achievements.
+  does NOT patch steam_api64.dll. app-level (app sets unlocker/incrementer;
+  userStats/UGC wiring; appid; ownership; achievement definitions in Steamworks)
+  NOT verified; NOT faking. Building helper linux/tools/steamworks_linux.sh.
+  If real binding absent/init fails -> inert object, honest, no success.
+  Licensing: `real/index.js` + `real/package.json` are MIT-licensed
+  (`real/LICENSE`); `real/dist/linux64/libsteam_api.so` is the Steamworks SDK
+  redistributable and carries separate Steamworks SDK redistribution terms — it
+  is NOT relicensed MIT here, and no redistribution clearance is claimed for it
+  beyond what the upstream provider states. Workshop = read-only verified only;
+  no Workshop writes by default.
 
 Discord Rich Presence
   PARTIALLY WORKS (was NOT IMPLEMENTED)
@@ -305,9 +299,11 @@ Honest current-machine state; full detail in docs/STEAM_INTEGRATION.md.
   appid 1366800.
 - @centerpoint-gaming/steamworks.js = transparent passthrough cable shim; NOT
   a stub, NOT faking, NOT DRM bypass.
-- Real Linux binding PRESENT on this machine but NOT bundled in repo:
-  steamworksjs.linux-x64-gnu.node + libsteam_api.so (e.g. `real/` in the old
-  copy + /tmp source + cargo checkout). Real base ~ceifa 0.4.0; shipped app
+- Real Linux binding BUNDLED in repo at
+  `linux/shims/@centerpoint-gaming/steamworks.js/real/` (installed by default
+  into GAME_DIR by install.sh):
+  `steamworksjs.linux-x64-gnu.node` + `libsteam_api.so` (e.g. `real/` +
+  /tmp source + cargo checkout). Real base ~ceifa 0.4.0-style; shipped app
   references v0.5.0; equality NOT verified. Original shipped app win64 only.
 - Wired by steam-launch.sh (SteamAppId/SteamGameId=1366800; CROSSHAIR_X_
   STEAMWORKS_JS + real/ + LD_LIBRARY_PATH; clears overlay LD_PRELOAD); run.sh

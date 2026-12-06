@@ -28,21 +28,35 @@ This is convenient for developers too. There is no question of where a binary
 came from, and no need to run one, just read the diff.
 
 
-LIMITS THIS ARCHIVE DOES NOT LIFT
----------------------------------
+STEAMWORKS ON LINUX
 
-Steam DRM and licensing are neither bypassed nor touched.
+The real Linux Steamworks binding is bundled in this repo at
+`linux/shims/@centerpoint-gaming/steamworks.js/real/` (MIT-licensed JS package,
+ceifa/steamworks.js v0.4.0-style) and ships with install.sh by default, so no
+separate local copy is required.
 
-Steamworks is NOT a pure stub on Linux (transparent passthrough cable; honest inert when no real binding). Corrected: @centerpoint-gaming/steamworks.js
-v0.5.0 is MIT-licensed, napi-rs, Linux-capable (x86_64-unknown-linux-gnu) with
-source upstream github.com/ceifa/steamworks.js (github.com/Centerpoint-Gaming/steamworks.js referenced in shipped package.json is not accessible); it is not sourceless.
-But the shipped app has only a win64 build + steam_api64.dll, and real
-Steamworks would need a Linux binding + libsteam_api.so + appid + Steam +
-ownership + real calls. This port will NOT replace it by bypassing DRM, by
-patching steam_api64.dll, or by faking stats/achievements/workshop.
+Licensing honesty:
+  - `real/index.js` + `real/package.json` (the JS package) are MIT-licensed
+    (see `real/LICENSE`, copyright Gabriel Francisco Dos Santos).
+  - `real/dist/linux64/libsteam_api.so` is the Steamworks SDK redistributable
+    binary and is NOT relicensed MIT here. It carries separate Steamworks SDK
+    redistribution terms; this port makes no claim that libsteam_api.so is GPL,
+    MIT, or otherwise relicensed, and claims no legal clearance for it beyond
+    what the upstream provider states. If no separate Steamworks SDK license is
+    available, no redistribution clearance is claimed for libsteam_api.so.
 
-Game files are not modified, no code is injected into game processes, and
-anti-cheat is not bypassed.
+With real binding + `SteamAppId=1366800` + running logged-in Steam + appid
+1366800 + ownership + `steam-launch.sh`, read-only Steamworks is verified on
+this machine and Steam Workshop items are working (user-confirmed).
+
+This port does NOT bypass Steam DRM/licensing, does NOT patch steam_api64.dll,
+does NOT fake Steam achievements/stats/Workshop, does NOT inject game code, and
+does NOT bypass anti-cheat. Workshop is read-only verified; no Workshop writes
+are performed by default.
+
+No original Crosshair X code is bundled; no app.asar is patched by this repo
+(except the targeted, reverting patches/patches.json applied to the user's own
+unpacked build).
 
 
 PORT LICENSING
@@ -68,5 +82,10 @@ PORT VERSION
 ------------
 **Stable alpha v0.5** (VERSION). Port-authored code GPL-3.0-or-later.
 Steam integration current-machine status: docs/STEAM_INTEGRATION.md.
-No DRM/licensing bypass; no faking; real Steamworks NOT bundled; app-level `setAchievement`+`store`->real achievement WORKS (user-confirmed); no faking; not re-tested writing by us.
+No DRM/licensing bypass; no faking; real Linux Steamworks binding bundled at
+`linux/shims/@centerpoint-gaming/steamworks.js/real/` (MIT JS package;
+`libsteam_api.so` carries separate Steamworks SDK redistribution terms, not
+relicensed here). app-level `setAchievement`+`store`->real achievement WORKS
+(user-confirmed); no faking; not re-tested writing by us. Workshop = read-only
+verified only; no Workshop writes by default.
 Discord Rich Presence PARTIALLY WORKS (Linux Discord IPC; not full Game SDK; no faking).

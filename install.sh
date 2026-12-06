@@ -19,8 +19,22 @@
 #   not a way around the restrictions.
 #
 # Usage:
-#   ./install.sh                      search app.asar in the Steam libraries
-#   ./install.sh /path/to/app.asar    explicit path
+#   ./install.sh                      search app.asar in the Steam libraries,
+#                                       then install a self-contained port into
+#                                       the same CrosshairX folder (GAME_DIR) by
+#                                       default
+#   ./install.sh /path/to/app.asar    explicit path to app.asar
+#   ./install.sh --dest DIR           install the self-contained port into DIR
+#                                       instead of the default GAME_DIR
+#
+# Default: after finding app.asar, the port is installed as a self-contained
+# copy into GAME_DIR (the original CrosshairX folder, e.g.
+# /mnt/data/SteamLibrary/steamapps/common/CrosshairX). Nothing in GAME_DIR
+# references the repo afterwards, so the repo can be deleted. Original game
+# files are never touched; only new port files (app/, steam-launch.sh, run.sh,
+# linux/tools/steam_redirect.sh, linux/shims/.../real/) are added. Existing
+# generated port files are backed up with a timestamp before being replaced; a
+# conflict with an original/unknown file we cannot identify aborts honestly.
 
 set -euo pipefail
 
@@ -34,8 +48,33 @@ die() { printf '\nError: %s\n' "$*" >&2; exit 1; }
 # 1. Find app.asar
 say "Looking for app.asar"
 
-if [[ $# -ge 1 ]]; then
-  ASAR="$1"
+DEST=""
+ASAR=""
+REPO_ONLY=0
+while [[ $# -ge 1 ]]; do
+  case "$1" in
+    --dest)
+      shift
+      [[ $# -ge 1 ]] || die "--dest requires a directory argument"
+      DEST="$1"
+      shift
+      ;;
+    --dest=*)
+      DEST="${1#--dest=}"
+      shift
+      ;;
+    --no-dest|--repo-only)
+      REPO_ONLY=1
+      shift
+      ;;
+    *)
+      ASAR="$1"
+      shift
+      ;;
+  esac
+done
+
+if [[ -n "$ASAR" ]]; then
   [[ -f "$ASAR" ]] || die "file not found: $ASAR"
 else
   ASAR=""
@@ -79,6 +118,15 @@ echo "  found: $ASAR"
 # resources/ was not found.
 GAME_DIR="$(cd "$(dirname "$ASAR")/.." && pwd)"
 echo "  install directory: $GAME_DIR"
+
+# Default persistent self-contained install: unless the user asked for repo-only
+# (--no-dest/--repo-only) or an explicit --dest DIR, install the self-contained
+# port into GAME_DIR (the original CrosshairX folder). Nothing in GAME_DIR
+# references the repo afterwards, so the repo can be deleted. Original game
+# files are never touched; only new port files are added.
+if [[ -z "$DEST" && $REPO_ONLY -eq 0 ]]; then
+  DEST="$GAME_DIR"
+fi
 
 # 2. Unpack
 # Build in a staging tree first. A failed extraction, npm install or icon step
@@ -242,6 +290,121 @@ if [[ $had_old -eq 1 ]]; then
   echo "  previous build kept as rollback: $ROLLBACK"
 fi
 trap - EXIT
+
+# 9. Persistent self-contained install into GAME_DIR by default (unless
+# --no-dest/--repo-only was given, or --dest DIR overrides). Copies the built
+# app + launchers + vendored shims into DEST so the installed port has no
+# repo-relative references and survives repo deletion. Original game files in
+# GAME_DIR are never touched; only new port files are added.
+#
+# Re-run safety: previously generated port files are backed up with a timestamp
+# before being replaced. A conflict with an original/unknown file we cannot
+# identify as our own previous install aborts honestly. No Steam/global/user
+# config is touched; no original app files are modified; no steam_api64.dll,
+# no app.asar patch, no localconfig, no shortcuts, no /usr, no global env.
+if [[ $REPO_ONLY -eq 0 ]]; then
+  # A self-contained install needs these sources present in this repository
+  # copy. If they are absent (e.g. a test/minimal repo with only install.sh +
+  # app.asar), skip the persistent install with an honest message rather than
+  # failing the app staging/rollback that already succeeded. The full repo has
+  # all of these, so the default persistent install still applies there.
+  PERSIST_SOURCES="steam-launch.sh run.sh linux/tools/steam_redirect.sh \
+                   linux/shims/@centerpoint-gaming/steamworks.js/real"
+  MISSING=""
+  for s in $PERSIST_SOURCES; do
+    [[ -e "$HERE/$s" ]] || MISSING="$MISSING $s"
+  done
+  if [[ -n "$MISSING" ]]; then
+    say "Persistent self-contained install skipped"
+    echo "  Missing sources in this repository copy:$MISSING"
+    echo "  Run install.sh from the full repo for a self-contained install into GAME_DIR."
+    echo "  Use --no-dest/--repo-only for a repo-only build."
+  else
+    say "Installing self-contained port into $DEST"
+    DEST="$(cd "$DEST" 2>/dev/null && pwd || (mkdir -p "$DEST" && cd "$DEST" && pwd))"
+    [[ -d "$DEST" ]] || die "destination is not a directory: $DEST"
+
+    PORT_FILES="app steam-launch.sh run.sh linux/tools/steam_redirect.sh \
+                linux/shims/@centerpoint-gaming/steamworks.js/real"
+  MANIFEST="$DEST/.install-port-manifest"
+  STAMP="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+
+  # Load the manifest of files we installed before, if any. A target that
+  # exists and is listed in the manifest is our own previous install:
+  # back it up and replace. A target that exists but is NOT in the manifest
+  # is an original/unknown file: abort honestly rather than clobber it.
+  declare -A OWNED=()
+  if [[ -f "$MANIFEST" ]]; then
+    while IFS= read -r f; do
+      [[ -n "$f" ]] && OWNED["$f"]=1
+    done < "$MANIFEST"
+  fi
+
+  CONFLICT=""
+  for f in $PORT_FILES; do
+    if [[ -e "$DEST/$f" && -z "${OWNED[$f]:-}" ]]; then
+      CONFLICT="$f"; break
+    fi
+  done
+  [[ -z "$CONFLICT" ]] || die "destination already contains $CONFLICT which is not a file this installer created; refusing to overwrite. Remove it or choose another --dest"
+
+  # Back up our own previously generated files before replacing them.
+  for f in $PORT_FILES; do
+    if [[ -e "$DEST/$f" ]]; then
+      mv -- "$DEST/$f" "$DEST/$f.old-$STAMP" \
+        || die "could not back up existing $DEST/$f; nothing was replaced"
+      echo "  backed up previous $f -> $f.old-$STAMP"
+    fi
+  done
+
+  # Copy app/ fully, then replace repo-relative symlinks in app/node_modules with
+  # real copies of the shim sources so nothing in DEST points back into the repo.
+  cp -a -- "$APP" "$DEST/app"
+  for shim in cpgwinrt discordjs ds5js koffi node-hid wineventjs wininputjs \
+              winreg xinputjs "@centerpoint-gaming/steamworks.js"; do
+    link="$DEST/app/node_modules/$shim"
+    if [[ -L "$link" ]]; then
+      rm -- "$link"
+      src="$HERE/linux/shims/$shim"
+      [[ -d "$src" ]] || die "shim source missing: $src"
+      cp -a -- "$src" "$link"
+    fi
+  done
+
+  # Copy launchers + redirector (each resolves paths relative to itself, so the
+  # copy is self-contained and references nothing in this repository).
+  cp -a -- "$HERE/steam-launch.sh" "$HERE/run.sh" "$DEST/"
+  mkdir -p -- "$DEST/linux/tools"
+  cp -a -- "$HERE/linux/tools/steam_redirect.sh" "$DEST/linux/tools/steam_redirect.sh"
+
+  # Vendored real Steamworks binding (MIT JS + Steamworks SDK redistributable
+  # libsteam_api.so, documented separately; NOT silently added).
+  mkdir -p -- "$DEST/linux/shims/@centerpoint-gaming/steamworks.js"
+  cp -a -- "$HERE/linux/shims/@centerpoint-gaming/steamworks.js/real" \
+           "$DEST/linux/shims/@centerpoint-gaming/steamworks.js/real"
+
+  # Record what we installed so re-runs can distinguish our files from the
+  # user's original game files.
+  : > "$MANIFEST"
+  for f in $PORT_FILES; do
+    printf '%s\n' "$f" >> "$MANIFEST"
+  done
+
+  say "Self-contained install complete at $DEST"
+  cat <<EOF
+
+  The installed port at $DEST references nothing in this repository. It can be
+  used after this repository is deleted.
+
+  Launch the Steam-integrated copy:
+    $DEST/steam-launch.sh
+
+  To register with Steam, add $DEST/linux/tools/steam_redirect.sh as a
+  non-Steam game (Steam must be closed while editing the shortcut).
+
+EOF
+fi   # close else (persistent sources present)
+fi   # REPO_ONLY -eq 0
 
 # MangoWM + DMS keyboard-state symptom: appended runtime hook in steam-launch.sh
 # emulates RMB on a tray icon after launch (`dms ipc call tray menu`). Detect now.

@@ -117,10 +117,14 @@ YET / NOT POSSIBLE ON THIS DISPLAY SERVER** («WORKS» = верифициров�
 - **Что пользователь подтвердил:** Steam Workshop объекты снова отображаются.
 
 **Осталось (TODO, честно NOT VERIFIED — НЕ заявлять WORKS):**
-- [ ] **Решить дистрибуцию real-биндинга.** Сейчас NOT bundled. Либо вендорить
-      `real/` (решить лицензию/репо), либо `CROSSHAIR_X_STEAMWORKS_JS`, либо
-      `npm install`, либо сборка `steamworks_linux.sh`. **Порт репо сейчас
-      честно пишет NOT bundled.** (Не копировать бинарь молча.)
+- [ ] **Решить дистрибуцию real-биндинга.** Решено: вендорят `real/` в репо
+      (`linux/shims/@centerpoint-gaming/steamworks.js/real`, уже создан),
+      устанавливается по умолчанию в GAME_DIR через install.sh (no `--dest`),
+      `--no-dest`/`--repo-only` отключают persistent install. Лицензия честна:
+      `real/LICENSE` MIT — JS пакет; `libsteam_api.so` — Steamworks SDK
+      redistributable с отдельными условиями распространения, НЕ перелицензирован
+      MIT, nessuna clearance за него не заявляется. (Не копировать бинарь молча
+      и не утверждать GPL/MIT за .so.)
 - [ ] **app-level end-to-end achievements:** реальное действие в приложении →
       `client.achievement.activate(...)` + `client.stats.store()` → **реальная
       ачивка в Steam**. NOT verified. **Не тестировать записью без явного
@@ -397,7 +401,7 @@ inactive.
 
 | # | Пункт | Сейчас | После TODO (честно) |
 |---|-------|--------|---------------------|
-| 2 | Steamworks app-level | read-only verified + Workshop user-confirmed; real NOT bundled | app-level end-to-end **только если доказано + разрешена запись**, иначе оставить NOT VERIFIED |
+| 2 | Steamworks app-level | read-only verified + Workshop user-confirmed; real bundled (MIT JS + .so separate Steamworks SDK terms) | app-level end-to-end **только если доказано + разрешена запись**, иначе оставить NOT VERIFIED |
 | 1 | Discord Rich Presence | stub → real Linux Discord IPC shim | basic presence через `discord-ipc-N`; NOT full Game SDK; inert без Discord; no faking |
 | 3 | Game detection app-level | stub + port-level `game_detect.py` | real `wineventjs` + Linux name-map + Steam path; app-level |
 | 4 | Autostart app-level | port-level WORKS; app-level no | app→XDG `autostart.py`, явно, не молча |
